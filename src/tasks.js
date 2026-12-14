@@ -1,5 +1,5 @@
 import { db, logEvent, tx, getSetting } from './db.js';
-import { TEMPLATES, PRIORITIES, CATEGORY_HOWTO, CATEGORIES } from './catalog.js';
+import { TEMPLATES, PRIORITIES, CATEGORY_HOWTO, CATEGORIES, DIRECTORY, searchLink } from './catalog.js';
 
 export const STATUSES = ['todo', 'in_progress', 'waiting', 'done', 'skipped'];
 const PRIO_RANK = Object.fromEntries(PRIORITIES.map((p, i) => [p, i]));
@@ -22,8 +22,44 @@ export function seedTemplates(country) {
   )));
 }
 
+// Keep built-in guidance (instructions, links, costs) up to date in an existing
+// database without touching progress, notes, priority or anything the user edited.
+export function refreshTemplateText(country) {
+  const list = TEMPLATES[country] || TEMPLATES.UK;
+  const upd = db.prepare(`UPDATE tasks SET how = ?, docs = ?, cost = ?, url = CASE WHEN url = '' OR url LIKE 'https://www.gov.uk/%' OR url LIKE 'https://www.tvlicensing%' OR url LIKE 'https://www.nsandi%' OR url LIKE 'https://travel.state.gov/%' THEN ? ELSE url END
+    WHERE template_key = ?`);
+  tx(() => list.forEach((t) => upd.run(t.how || '', t.docs || '', t.cost || '', t.url || '', t.key)));
+}
+
 function rowToTask(r) {
-  return { ...r, after: JSON.parse(r.after || '[]'), optional: !!r.optional };
+  const t = { ...r, after: JSON.parse(r.after || '[]'), optional: !!r.optional };
+  const org = (t.org && !/^(local|your)\b/i.test(t.org) ? t.org : '') || t.title.replace(/^(update|tell) (your )?/i, '');
+  t.search_url = searchLink(org);
+  return t;
+}
+
+// Common organisations people need to tell, with direct links, for the "Add from common list" picker.
+export function directoryWithStatus() {
+  const tasks = db.prepare('SELECT org, title FROM tasks').all();
+  const have = new Set(tasks.flatMap((t) => [t.org.toLowerCase(), t.title.toLowerCase().replace(/^update /, '')]));
+  return DIRECTORY.map((o) => ({ name: o.name, category: o.category, priority: o.priority, url: o.url, tip: o.tip, added: have.has(o.name.toLowerCase()) }));
+}
+
+export function addFromDirectory(names, userId) {
+  const wanted = new Set((names || []).map(String));
+  let added = 0;
+  tx(() => {
+    for (const o of directoryWithStatus()) {
+      if (!wanted.has(o.name) || o.added) continue;
+      createTask({
+        title: `Update ${o.name}`, org: o.name, category: o.category, priority: o.priority,
+        url: o.url || '', domain: DIRECTORY.find((d) => d.name === o.name)?.domains[0] || '',
+        how: o.tip || CATEGORY_HOWTO[o.category] || '',
+      }, userId, 'common list', 'Picked from the common list');
+      added += 1;
+    }
+  });
+  return added;
 }
 
 export function listTasks() {

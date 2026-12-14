@@ -6,6 +6,7 @@ import { listTasks, summary } from './tasks.js';
 import { decrypt } from './auth.js';
 import { scanMailbox } from './discovery/email.js';
 import { plaidAvailable, plaidSync } from './discovery/bank.js';
+import { microsoftStatus, scanMicrosoft } from './discovery/microsoft.js';
 
 export function profile() {
   return getSetting('profile', { oldName: '', newName: '', marriageDate: '', address: '', email: '', phone: '' });
@@ -125,6 +126,11 @@ export function startScheduler(baseUrl) {
         await scanMailbox({ ...imap, pass: decrypt(imap.pass), months: 2 }, null)
           .then((res) => setSetting('lastEmailScan', { at: new Date().toISOString(), ...res, auto: true }))
           .catch((e) => console.warn('[auto-scan email]', e.message));
+      }
+      if (microsoftStatus()) {
+        await scanMicrosoft({ months: 2 }, null, baseUrl)
+          .then((res) => setSetting('lastEmailScan', { at: new Date().toISOString(), ...res, auto: true }))
+          .catch((e) => console.warn('[auto-scan microsoft]', e.message));
       }
       if (plaidAvailable() && getSetting('plaidItems', []).length) await plaidSync().catch((e) => console.warn('[auto-scan bank]', e.message));
     }

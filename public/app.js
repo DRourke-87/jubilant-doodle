@@ -218,7 +218,7 @@ function renderOverview() {
 
   ${s.total - s.counts.skipped - s.counts.done < 4 && !s.pendingSuggestions ? '' : `
   <section class="grid grid-2">
-    <div class="card"><h3>Find every account automatically</h3><p class="muted small">Scan email senders or a bank statement to discover banks, pensions, utilities, subscriptions and more.</p><a class="btn small" href="#discover">Open Discover</a></div>
+    <div class="card"><h3>Find every account</h3><p class="muted small">Scan Hotmail/Gmail or a bank statement to discover accounts automatically, or tick them off the common list (with direct links).</p><div class="row"><a class="btn small" href="#discover">Open Discover</a><button class="small" data-action="add-common">Common list</button></div></div>
     <div class="card"><h3>Never forget to chase</h3><p class="muted small">When you mark something as submitted, a follow-up date is set. Add them to your calendar.</p><a class="btn small" href="/api/calendar.ics">Download calendar (.ics)</a></div>
   </section>`}`;
 }
@@ -236,7 +236,7 @@ function renderChecklist() {
   });
   const tiers = S.meta.priorities.map((p) => ({ p, items: visible.filter((t) => t.priority === p) })).filter((g) => g.items.length);
   app().innerHTML = `
-  <div class="row spread"><h1>Checklist</h1><button class="primary" data-action="add-task">+ Add item</button></div>
+  <div class="row spread"><h1>Checklist</h1><div class="row"><button data-action="add-common">+ Add from common list</button><button class="primary" data-action="add-task">+ Add item</button></div></div>
   <div class="card row filters" role="search">
     <select id="f-status" aria-label="Status filter">
       ${[['active', 'Still to finish'], ['all', 'Everything'], ['todo', 'To do'], ['in_progress', 'In progress'], ['waiting', 'Waiting for confirmation'], ['done', 'Done'], ['skipped', 'Skipped']]
@@ -287,8 +287,11 @@ async function openTask(id) {
       ${t.how ? `<p>${esc(t.how)}</p>` : ''}
       ${t.docs ? `<p class="small"><strong>You'll need:</strong> ${esc(t.docs)}</p>` : ''}
       ${t.cost ? `<p class="small"><strong>Cost:</strong> ${esc(t.cost)}</p>` : ''}
-      ${url ? `<a class="btn small primary" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Open ${esc(new URL(url).hostname)} ↗</a>` : ''}
-    </div>` : ''}
+      <div class="row">
+        ${url ? `<a class="btn small primary" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Open ${esc(new URL(url).hostname.replace(/^www\./, ''))} ↗</a>` : ''}
+        <a class="btn small" href="${esc(t.search_url)}" target="_blank" rel="noopener noreferrer">${url ? 'Search for other ways' : 'Find their name-change page'} ↗</a>
+      </div>
+    </div>` : `<div class="card"><h3>How to do it</h3><a class="btn small" href="${esc(t.search_url)}" target="_blank" rel="noopener noreferrer">Find their name-change page ↗</a></div>`}
     <form class="card" id="task-form">
       <h3>Details</h3>
       <div class="inline-fields">
@@ -365,6 +368,41 @@ async function showLetter(btn) {
   } catch (e) { out.innerHTML = `<div class="error">${esc(e.message)}</div>`; }
 }
 
+async function addCommonList() {
+  let list;
+  try { list = await api('GET', '/api/directory'); } catch (e) { return toast(e.message, true); }
+  const cats = Object.entries(S.meta.categories).filter(([k]) => list.some((o) => o.category === k));
+  drawerPanel().innerHTML = `
+    <div class="row spread"><h1 id="drawer-title">Add from common list</h1><button class="ghost" data-action="close-drawer" aria-label="Close">✕</button></div>
+    <p class="muted small">Tick everywhere she has an account. Each one is added with a direct link to that organisation's name-change page (where they publish one) and what they need.</p>
+    <input id="cl-q" type="search" placeholder="Search, e.g. Monzo, Aviva, Octopus…" aria-label="Search organisations">
+    <form id="cl-form">
+      ${cats.map(([k, label]) => `<fieldset class="card cl-group" data-cat="${k}"><legend><strong>${esc(label)}</strong></legend>
+        ${list.filter((o) => o.category === k).map((o) => `<label class="check cl-item" data-name="${esc(o.name.toLowerCase())}">
+          <input type="checkbox" name="org" value="${esc(o.name)}" ${o.added ? 'checked disabled' : ''}>
+          <span>${esc(o.name)}${o.added ? ' <span class="muted small">(on checklist)</span>' : ''}${o.url ? ' <span class="chip">direct link</span>' : ''}</span>
+        </label>`).join('')}
+      </fieldset>`).join('')}
+      <div class="sticky-foot"><button class="primary" type="submit">Add selected</button></div>
+    </form>`;
+  $('#drawer').hidden = false;
+  $('#cl-q').addEventListener('input', (e) => {
+    const q = e.target.value.trim().toLowerCase();
+    document.querySelectorAll('.cl-item').forEach((el) => { el.hidden = q && !el.dataset.name.includes(q); });
+    document.querySelectorAll('.cl-group').forEach((g) => { g.hidden = ![...g.querySelectorAll('.cl-item')].some((i) => !i.hidden); });
+  });
+  $('#cl-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const names = [...e.target.querySelectorAll('input[name="org"]:checked:not(:disabled)')].map((i) => i.value);
+    if (!names.length) return toast('Tick at least one organisation.', true);
+    try {
+      const r = await api('POST', '/api/directory/add', { names });
+      toast(`Added ${r.added} item${r.added === 1 ? '' : 's'}`);
+      closeDrawer(); await refresh(); renderChecklist();
+    } catch (err) { toast(err.message, true); }
+  });
+}
+
 function addTaskForm() {
   drawerPanel().innerHTML = `
     <div class="row spread"><h1 id="drawer-title">Add an item</h1><button class="ghost" data-action="close-drawer" aria-label="Close">✕</button></div>
@@ -404,6 +442,14 @@ async function renderDiscover() {
     <section class="card">
       <h2>📧 Scan your email</h2>
       <p class="small muted">Reads only <strong>sender addresses and subject lines</strong> — never message contents. Also spots “your details have been updated” emails and flags those items as likely confirmed.</p>
+      <h3>Hotmail / Outlook.com / Live</h3>
+      ${!st.microsoft.available ? `<p class="small muted">Microsoft blocks password sign-in for Hotmail, so this uses “Sign in with Microsoft” (read-only). It needs a one-off setup on the server — see <em>Connecting Hotmail</em> in the README. Until then, the bank statement upload works for everyone.</p>`
+        : st.microsoft.status ? `<div class="note small">Connected: ${esc(st.microsoft.status.email)}. Re-checked weekly for new accounts and confirmations.</div>
+          <div class="row"><button class="small primary" data-action="ms-scan">Scan now</button><button class="small ghost" data-action="ms-disconnect">Disconnect</button></div>`
+        : `<p class="small muted">Sign in securely with Microsoft. You'll be asked to allow read-only access; your password never comes here.</p>
+          <a class="btn primary" href="/api/oauth/microsoft/start">Sign in with Microsoft</a>`}
+      <div id="ms-status"></div>
+      <details class="imap"${st.imapSaved ? ' open' : ''}><summary>Gmail, iCloud, Yahoo or other</summary>
       ${st.imapSaved ? `<div class="note small">Saved mailbox: ${esc(st.imapSaved.user)}. It's re-checked weekly for confirmations.</div>
         <div class="row"><button class="small primary" data-action="scan-saved">Re-scan now</button><button class="small ghost" data-action="forget-imap">Forget</button></div>` : ''}
       <form id="email-form" class="stack">
@@ -416,6 +462,7 @@ async function renderDiscover() {
         <label class="check"><input type="checkbox" name="remember"> Remember (encrypted) to auto-check for confirmations weekly</label>
         <button class="primary" type="submit">Scan mailbox</button>
       </form>
+      </details>
       <div id="scan-status">${last ? `<p class="small muted">Last scan ${fmtDate(last.at)}: ${last.scanned} emails, ${last.new} new accounts${last.confirmations ? `, ${last.confirmations} confirmations` : ''}.</p>` : ''}</div>
     </section>
 
@@ -464,6 +511,16 @@ async function renderDiscover() {
       </div>`).join('')}</div>` : `<div class="empty">${S.showDismissed ? 'Nothing dismissed.' : 'No suggestions yet — run a scan above.'}</div>`}
   </section>`;
 
+  const msArg = location.hash.split('/').slice(1);
+  if (msArg[0] === 'ms-connected') {
+    history.replaceState(null, '', '#discover');
+    toast('Microsoft account connected — scanning now');
+    runEmailScan({ months: 24 }, '/api/discover/microsoft', '#ms-status');
+  } else if (msArg[0] === 'ms-error') {
+    history.replaceState(null, '', '#discover');
+    $('#ms-status').innerHTML = `<div class="error small">Microsoft sign-in didn't complete: ${esc(decodeURIComponent(msArg.slice(1).join('/')))}</div>`;
+  }
+
   const preset = $('#e-preset');
   preset.addEventListener('change', () => {
     $('#e-help').textContent = presets[preset.value].help;
@@ -492,20 +549,20 @@ async function renderDiscover() {
   });
 }
 
-async function runEmailScan(body) {
-  const status = $('#scan-status');
+async function runEmailScan(body, endpoint = '/api/discover/email', target = '#scan-status') {
+  const status = $(target);
   status.innerHTML = '<p class="small muted">Connecting…</p><progress></progress>';
   try {
-    const { jobId } = await api('POST', '/api/discover/email', body);
+    const { jobId } = await api('POST', endpoint, body);
     for (;;) {
       await new Promise((r) => setTimeout(r, 1500));
       const j = await api('GET', `/api/jobs/${jobId}`);
-      const el = $('#scan-status');
+      const el = $(target);
       if (!el) return; // navigated away; the scan continues on the server
       if (j.status === 'running') {
         const p = j.progress || {};
         el.innerHTML = p.total ? `<p class="small muted">Reading headers… ${p.scanned} / ${p.total}</p><progress max="${p.total}" value="${p.scanned}"></progress>`
-          : `<p class="small muted">${p.phase === 'analysing' ? 'Analysing senders…' : 'Connecting…'}</p><progress></progress>`;
+          : `<p class="small muted">${p.phase === 'analysing' ? 'Analysing senders…' : p.scanned ? `Reading headers… ${p.scanned} emails` : 'Connecting…'}</p><progress></progress>`;
         continue;
       }
       if (j.status === 'error') { el.innerHTML = `<div class="error small">${esc(j.error)}</div>`; return; }
@@ -514,10 +571,10 @@ async function runEmailScan(body) {
       S.settings = await api('GET', '/api/settings');
       await refresh();
       await renderDiscover();
-      $('#scan-status').innerHTML = `<p class="small">✓ Scanned ${r.scanned} emails from ${r.senders} senders → <strong>${r.new} new</strong>, ${r.updated} already suggested${r.confirmations ? `, <strong>${r.confirmations} likely confirmations</strong> flagged` : ''}.</p>`;
+      $(target).innerHTML = `<p class="small">✓ Scanned ${r.scanned} emails from ${r.senders} senders → <strong>${r.new} new</strong>, ${r.updated} already suggested${r.confirmations ? `, <strong>${r.confirmations} likely confirmations</strong> flagged` : ''}.</p>`;
       return;
     }
-  } catch (e) { const el = $('#scan-status'); if (el) el.innerHTML = `<div class="error small">${esc(e.message)}</div>`; }
+  } catch (e) { const el = $(target); if (el) el.innerHTML = `<div class="error small">${esc(e.message)}</div>`; }
 }
 
 function loadScript(src) {
@@ -666,6 +723,11 @@ document.addEventListener('click', async (e) => {
       }
       case 'close-drawer': return closeDrawer();
       case 'add-task': return addTaskForm();
+      case 'add-common': return addCommonList();
+      case 'ms-scan': return runEmailScan({ months: 24 }, '/api/discover/microsoft', '#ms-status');
+      case 'ms-disconnect':
+        if (!confirm('Disconnect the Microsoft account? Weekly checks for confirmations will stop.')) return;
+        await api('POST', '/api/discover/microsoft/disconnect'); S.settings = await api('GET', '/api/settings'); toast('Disconnected'); return renderDiscover();
       case 'delete-task':
         if (!confirm('Delete this item? Use “Skip” instead if it just doesn’t apply.')) return;
         await api('DELETE', `/api/tasks/${id}`); toast('Deleted'); closeDrawer(); return refreshCurrent();

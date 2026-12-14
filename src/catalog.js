@@ -53,13 +53,14 @@ const UK = [
   {
     key: 'uk-cert', title: 'Get extra certified copies of your marriage certificate', org: 'Register office / GRO',
     category: 'foundation', priority: 'critical', url: 'https://www.gov.uk/order-copy-birth-death-marriage-certificate',
-    how: 'Almost every organisation asks to see the certificate, and some keep posted copies for weeks. Order 2-3 extra certified copies from the register office where you married (or GOV.UK) so you can run several changes at once. Photocopies are not accepted.',
-    docs: 'Marriage details (date, place)', cost: '~£12.50 per copy',
+    how: 'Almost every organisation asks to see the certificate, and some keep posted copies for weeks. Order 2-3 extra certified copies from the register office where you married (or the GRO via GOV.UK) so you can run several changes at once. Photocopies are not accepted. In Scotland, order from NRS (ScotlandsPeople); in Northern Ireland from GRO NI.',
+    docs: 'Marriage details (date, place)', cost: '£12.50 per copy (£38.50 priority) in England & Wales',
   },
   {
     key: 'uk-decide', title: 'Decide the exact new name and how you will use it', org: '',
     category: 'foundation', priority: 'critical',
-    how: 'In the UK you do not need a deed poll to take your spouse\'s surname after marriage; the certificate is enough. You DO need a deed poll for a double-barrelled name, a blended name or a middle-name change. Write down the exact spelling and use it consistently everywhere.',
+    url: 'https://www.gov.uk/change-name-deed-poll',
+    how: 'In the UK you do not need a deed poll to take your spouse\'s surname after marriage; the certificate is enough. In England & Wales you DO need a deed poll for a double-barrelled, blended or brand-new surname or a middle-name change (in Scotland the marriage certificate generally covers these). Write down the exact spelling and use it consistently everywhere.',
   },
   {
     key: 'uk-travel', title: 'Check upcoming travel bookings before changing your passport', org: '',
@@ -69,14 +70,14 @@ const UK = [
   {
     key: 'uk-passport', title: 'Update your passport', org: 'HM Passport Office',
     category: 'identity', priority: 'critical', url: 'https://www.gov.uk/changing-passport-information', after: ['uk-cert', 'uk-travel'],
-    how: 'Apply online for a new passport in your new name. You will send your current passport and your marriage certificate. Standard processing is about 3 weeks; plan around travel.',
-    docs: 'Current passport, marriage certificate, digital photo', cost: '~£94.50 online',
+    how: 'Apply online for a new passport in your new name. You will send your current passport and your marriage certificate (documents are returned). Allow about 3 weeks, longer in busy periods. You cannot travel abroad while it is being processed, so plan around trips.',
+    docs: 'Current passport, marriage certificate, digital photo', cost: '£102 online / £115.50 paper (adult, 2026)',
   },
   {
     key: 'uk-dvla', title: 'Update your driving licence', org: 'DVLA',
     category: 'identity', priority: 'critical', url: 'https://www.gov.uk/change-name-driving-licence', after: ['uk-cert'],
-    how: 'This is a legal requirement: you can be fined up to £1,000 for not telling DVLA. It is free. If your passport has already been updated you can often do it online; otherwise fill in form D1 and post it with your licence and certificate.',
-    docs: 'Current licence, marriage certificate (or new passport)', cost: 'Free',
+    how: 'A legal requirement: you can be fined up to £1,000 for not telling DVLA. A name change cannot be done online. Fill in form D1 (from most Post Offices) and post it to DVLA with your photocard licence and the ORIGINAL marriage certificate (no photocopies). It is free, and you can keep driving while you wait. Northern Ireland licences go to the DVA instead (nidirect).',
+    docs: 'Form D1, current photocard licence, original marriage certificate', cost: 'Free (£17 extra only if you also change the photo)',
   },
   {
     key: 'uk-v5c', title: 'Update your vehicle log book (V5C)', org: 'DVLA',
@@ -100,8 +101,8 @@ const UK = [
   },
   {
     key: 'uk-hmrc', title: 'Tell HMRC (tax and National Insurance)', org: 'HMRC',
-    category: 'government', priority: 'high', url: 'https://www.gov.uk/tell-hmrc-change-of-details',
-    how: 'Update online via your Personal Tax Account or HMRC app. This also updates your National Insurance record. If you work, your employer tells HMRC via payroll too, but doing it yourself avoids mismatches.',
+    category: 'government', priority: 'high', url: 'https://www.gov.uk/tell-hmrc-change-of-details/name-change',
+    how: 'Update online (Personal Tax Account → Your profile → Change name, Government Gateway login) or in the HMRC app. This also updates your National Insurance record and Self Assessment. Your employer reports your new name through payroll too, but doing it yourself avoids mismatches.',
   },
   {
     key: 'uk-electoral', title: 'Update the electoral register', org: 'Local council',
@@ -111,7 +112,34 @@ const UK = [
   {
     key: 'uk-gp', title: 'Update your GP and the NHS', org: 'GP surgery',
     category: 'health', priority: 'high',
-    how: 'Tell your GP practice (many accept an online form or need the certificate in person). They update your NHS record, which feeds the NHS App and hospital letters.',
+    url: 'https://www.nhs.uk/nhs-services/gps/how-to-register-with-a-gp-surgery/',
+    how: 'The NHS App cannot change your name; ask your GP surgery (reception, or their online form). They usually need to see your marriage certificate and they update your NHS record, which feeds hospital letters and the NHS App. Tell any hospital clinic you are under too.',
+  },
+  {
+    key: 'uk-ghic', title: 'Update your GHIC/EHIC health card', org: 'NHS Business Services Authority',
+    category: 'travel', priority: 'medium', optional: true, url: 'https://www.nhs.uk/using-the-nhs/healthcare-abroad/apply-for-a-free-uk-global-health-insurance-card-ghic/', after: ['uk-passport'],
+    how: 'If you have a UK GHIC or EHIC: NHSBSA updates the name when you send a copy of your marriage certificate with your reference number, name, date of birth and address. Only ever use the official NHS site; it is free.',
+  },
+  {
+    key: 'uk-esta', title: 'Apply for a new US ESTA (if you travel to the USA)', org: 'U.S. Customs and Border Protection',
+    category: 'travel', priority: 'medium', optional: true, url: 'https://esta.cbp.dhs.gov/', after: ['uk-passport'],
+    how: 'An ESTA is tied to your passport. CBP says you need a new ESTA when you get a new passport or change your name, so apply again with the new passport details. Use only the official site; others charge extra.',
+    cost: '$40 (official site)',
+  },
+  {
+    key: 'uk-cards', title: 'Update credit cards and store cards', org: '',
+    category: 'bank', priority: 'high', after: ['uk-cert'],
+    how: 'Each card provider is separate from your bank (e.g. Amex, Barclaycard, MBNA, Capital One). Most need a short form plus a copy of the marriage certificate. Use Discover or "Add from common list" to add each one.',
+  },
+  {
+    key: 'uk-breakdown', title: 'Update breakdown cover', org: 'AA / RAC / Green Flag',
+    category: 'insurance', priority: 'low', optional: true,
+    how: 'Update the member name online or by phone so it matches your driving licence.',
+  },
+  {
+    key: 'uk-school', title: 'Tell your child\'s school or childcare provider', org: '',
+    category: 'personal', priority: 'low', optional: true,
+    how: 'Only if you have children: update your name as parent/guardian and emergency contact.',
   },
   {
     key: 'uk-dentist', title: 'Update your dentist and optician', org: '',
@@ -130,13 +158,13 @@ const UK = [
   },
   {
     key: 'uk-slc', title: 'Update the Student Loans Company', org: 'Student Loans Company',
-    category: 'government', priority: 'medium', optional: true, url: 'https://www.gov.uk/repaying-your-student-loan',
-    how: 'Only if you have a student loan. Update your name in your online repayment account.',
+    category: 'government', priority: 'medium', optional: true, url: 'https://www.gov.uk/contact-student-loans-company/y/updating-your-details',
+    how: 'Only if you have a student loan. Update your details in your online repayment account; if it cannot be done online you can upload form CO1 with evidence, or contact SLC.',
   },
   {
     key: 'uk-tv', title: 'Update your TV Licence', org: 'TV Licensing',
-    category: 'home', priority: 'low', optional: true, url: 'https://www.tvlicensing.co.uk',
-    how: 'Update online in "change your details".',
+    category: 'home', priority: 'low', optional: true, url: 'https://www.tvlicensing.co.uk/help/updating-details',
+    how: 'Update online: you need your licence number, the licence holder\'s surname and postcode. No new licence is issued; they just update the record.',
   },
   {
     key: 'uk-landlord', title: 'Update your mortgage lender or landlord', org: '',
@@ -145,8 +173,8 @@ const UK = [
   },
   {
     key: 'uk-land-registry', title: 'Update the property title at HM Land Registry', org: 'HM Land Registry',
-    category: 'credit', priority: 'low', optional: true, url: 'https://www.gov.uk/change-name-land-property-register',
-    how: 'Optional but useful if you own property: apply with form AP1 and a copy of the marriage certificate. Free.',
+    category: 'credit', priority: 'low', optional: true, url: 'https://www.gov.uk/government/publications/change-the-register-ap1/guidance-change-your-name-after-marriage-or-civil-partnership',
+    how: 'If you own property in England or Wales: post form AP1 (panels 1-7 and 15) with an official copy of the marriage certificate. Free. Worth doing before any remortgage, as lenders want the register to match. Scotland uses Registers of Scotland.',
   },
   {
     key: 'uk-pension', title: 'Update workplace and private pensions', org: '',
@@ -155,8 +183,8 @@ const UK = [
   },
   {
     key: 'uk-nsi', title: 'Update NS&I / Premium Bonds', org: 'NS&I',
-    category: 'savings', priority: 'medium', optional: true, url: 'https://www.nsandi.com',
-    how: 'If you hold Premium Bonds or NS&I savings, send a change of name request with a certified copy of the certificate.',
+    category: 'savings', priority: 'medium', optional: true, url: 'https://www.nsandi.com/help/manage-your-details/change-personal-details',
+    how: 'If you hold Premium Bonds or NS&I savings: change your details online, by the change of details form, or by letter. Have your holder\'s number ready; each holder fills in their own form. NS&I may ask for evidence of the name change.',
   },
   {
     key: 'uk-credit-ref', title: 'Check your credit file a month or two later', org: 'Experian / Equifax / TransUnion',
@@ -186,7 +214,7 @@ const UK = [
   {
     key: 'uk-will', title: 'Make or update your will', org: '',
     category: 'personal', priority: 'medium',
-    how: 'In England and Wales, marriage automatically revokes an existing will unless it was made "in contemplation of marriage". Make a new will in your new name.',
+    how: 'In England and Wales, marriage automatically revokes an existing will unless it was made "in contemplation of marriage". Make a new will in your new name, and tell your solicitor and executors about the change.',
   },
   {
     key: 'uk-utilities', title: 'Update energy, water and broadband', org: '',
@@ -240,7 +268,7 @@ const US = [
   },
   {
     key: 'us-passport', title: 'Update your passport', org: 'U.S. Department of State',
-    category: 'identity', priority: 'critical', url: 'https://travel.state.gov/content/travel/en/passports/have-passport/change-correct.html', after: ['us-cert'],
+    category: 'identity', priority: 'critical', url: 'https://travel.state.gov/namechange', after: ['us-cert'],
     how: 'Form DS-5504 (free, if passport issued less than a year ago), DS-82 (renewal by mail) or DS-11 (in person). Check booked travel first: tickets must match your passport.',
   },
   {
@@ -326,6 +354,9 @@ const D = [
   ['Nutmeg', 'savings', 'medium', ['nutmeg.com'], ['NUTMEG']],
   ['NS&I', 'savings', 'medium', ['nsandi.com'], ['NS&I', 'NSANDI', 'PREMIUM BONDS']],
   ['Nest Pensions', 'savings', 'high', ['nestpensions.org.uk'], []],
+  ['Zurich', 'insurance', 'medium', ['zurich.co.uk'], ['ZURICH']],
+  ['Wesleyan', 'insurance', 'medium', ['wesleyan.co.uk'], ['WESLEYAN']],
+  ['Ulster Bank', 'bank', 'critical', ['ulsterbank.co.uk'], ['ULSTER BANK']],
   ['The People\'s Pension', 'savings', 'high', ['thepeoplespension.co.uk'], []],
   ['Aviva', 'savings', 'high', ['aviva.co.uk', 'aviva.com'], ['AVIVA']],
   ['Scottish Widows', 'savings', 'high', ['scottishwidows.co.uk'], ['SCOTTISH WIDOWS']],
@@ -441,9 +472,66 @@ const D = [
   ['Spectrum', 'telecom', 'medium', ['spectrum.net', 'charter.com'], ['SPECTRUM']],
 ];
 
-export const DIRECTORY = D.map(([name, category, priority, domains, merchants]) => ({
-  name, category, priority, domains, merchants,
-}));
+// Direct "change your name" pages and organisation-specific tips, researched
+// December 2026. Links were checked live where the site allows automated checks;
+// a few banks block them, so their links come from search-indexed help pages.
+// Anything without a link still gets a "find their name-change page" search button.
+const LINKS = {
+  'Barclays': ['https://www.barclays.co.uk/help/your-details/change-name/', 'Visit a branch with your original marriage certificate, or post certified copies with their Change of Name form (covers personal current, savings and loan accounts).'],
+  'HSBC': ['https://www.hsbc.co.uk/help/banking-made-easy/update-your-details/change-name/', 'Bring your marriage certificate plus a document in your previous name (passport, licence or birth certificate).'],
+  'Lloyds Bank': ['https://www.lloydsbank.com/online-banking/profile-and-settings/change-your-name.html', 'Quickest in the Lloyds app (Your profile → Change name) using a driving licence or passport already in your new name. Otherwise print their form and take it to a branch with the certificate. One change updates all your Lloyds Banking Group accounts.'],
+  'Halifax': ['https://www.halifax.co.uk/helpcentre/manage-your-details/change-your-name.html', 'In branch or by letter with your certificate; it updates all your Lloyds Banking Group accounts. Insurance bought through Halifax must be updated with the insurer separately.'],
+  'Bank of Scotland': ['https://www.bankofscotland.co.uk/aboutonline/profile-and-settings/change-your-name.html', 'Can be done in the app with ID in your new name, or with your marriage certificate. Some insurance sold by the bank is run by other firms; update those separately.'],
+  'NatWest': ['https://www.natwest.com/banking-with-natwest/how-to/change-my-details.html', 'By phone or in branch with your marriage certificate; their help page also lists an email route for documents. Usually updated in 2-4 working days.'],
+  'Royal Bank of Scotland': ['https://www.rbs.co.uk/banking-with-royal-bank-of-scotland/how-to/change-my-details.html', 'Telephone banking or a branch, with your marriage certificate.'],
+  'Ulster Bank': ['https://digital.ulsterbank.co.uk/support-centre/view-or-change-your-details/update-details/how-do-i-change-my-name-with-the-bank.html', 'By phone or branch; usually updated in 2-4 working days.'],
+  'Santander': ['https://www.santander.co.uk/personal/support/customer-support/changing-your-details', 'See the "Changing your name" section of the page. Have your marriage certificate ready.'],
+  'Nationwide': ['https://www.nationwide.co.uk/help/your-details/change-your-name-title-gender/', 'Visit a branch with your certificate, or post their change of name form with a certified copy to Nationwide, Swindon SN38 1NW.'],
+  'Monzo': ['https://monzo.com/help/account-and-profile/update-legal-name', 'In-app chat: send a photo of your marriage certificate or ID in your new name.'],
+  'Starling Bank': ['https://www.starlingbank.com/blog/how-to-update-your-personal-details-in-the-starling-app/', 'In-app chat with Customer Service; scan your marriage certificate. Often done within minutes.'],
+  'Revolut': ['https://help.revolut.com/help/profile-and-plan/profile-plan/profile-settings/how-do-i-change-my-name/', 'Needs government ID in your new name, so do it after your passport or licence is updated.'],
+  'American Express': ['https://www.americanexpress.com/content/dam/amex/en-gb/resources/disclosure-form/name-change-formv6.pdf', 'Complete the name change declaration form and attach a copy of your marriage certificate.'],
+  'MBNA': ['https://www.mbna.co.uk/online-services/profile-and-settings/change-your-name.html', 'Send their form with evidence by post; original documents are returned.'],
+  'Capital One': ['', 'Call the number on the back of your card to change your name.'],
+  'PayPal': ['https://www.paypal.com/uk/cshelp/article/how-do-i-change-the-name-on-my-paypal-account-help564', 'Settings → Change name → choose a legal name change; you may need to upload documents. Your PayPal and bank account names need to match.'],
+  'NS&I': ['https://www.nsandi.com/help/manage-your-details/change-personal-details', 'Change online, by form or by letter, quoting your holder\'s number.'],
+  'Aviva': ['https://www.aviva.co.uk/name-change/', 'Online change of name form for pensions and policies; they ask for proof if they cannot verify electronically.'],
+  'Royal London': ['https://www.royallondon.com/existing-customers/help-and-support/update-your-details/pension-plan/', 'They need documentary evidence (marriage certificate).'],
+  'Nest Pensions': ['https://www.nestpensions.org.uk/schemeweb/memberhelpcentre/my-details-and-preferences/update-my-details.html', 'Update via your Nest account; they may ask for evidence. Your employer should also update payroll.'],
+  'Legal & General': ['https://www.legalandgeneral.com/forms/workplace-forms/name-change/', 'Online name change form for workplace pensions.'],
+  'The People\'s Pension': ['https://www.peoplespension.co.uk/help-and-support/faqs/member/if-i-change-my-name-what-evidence-will-you-need-to-see/', 'Their FAQ lists the evidence they accept.'],
+  'LV=': ['https://www.lv.com/life-insurance/existing-customers/change-name', 'Online change of name for existing life and pension customers.'],
+  'Zurich': ['https://www.zurich.co.uk/life-insurance/manage-life-insurance/change-of-name', 'Change of name process for Zurich life policies.'],
+  'Wesleyan': ['https://www.wesleyan.co.uk/help/change-name', 'Change the name on your policy.'],
+  'British Gas': ['https://www.britishgas.co.uk/help-and-support/bills-and-payments/telling-us-if-your-bill-has-the-wrong-name', ''],
+  'EE': ['https://ee.co.uk/help/profile/manage/change-my-account-in-the-case-of-a-life-event', 'Email a scan or photo of your marriage certificate, or take it to an EE store. A passport or bill alone is not accepted for a marriage name change.'],
+  'Vodafone': ['https://www.vodafone.co.uk/help/account/how-do-i-change-my-name-title-or-date-of-birth', 'Fill in their online name change form and upload proof; usually changed within 24 hours.'],
+  'O2': ['https://www.o2.co.uk/help/account/manage-your-account/changing-personal-details-in-my-o2', 'In My O2: Edit your name, then upload your marriage certificate.'],
+  'Virgin Media': ['https://www.virginmedia.com/help/change-your-details', 'Download the Change of Details form and email it with a copy of the certificate (address on the form). If you also have O2, change it with O2 separately.'],
+  'Sky': ['', 'Sky handles name changes by phone (150 from a Sky SIM).'],
+  'TV Licensing': ['https://www.tvlicensing.co.uk/help/updating-details', 'Update online with your licence number, surname and postcode.'],
+  'HMRC': ['https://www.gov.uk/tell-hmrc-change-of-details/name-change', ''],
+  'DVLA': ['https://www.gov.uk/change-name-driving-licence', 'Name changes are by post only: form D1 + licence + original certificate. Free.'],
+  'Student Loans Company': ['https://www.gov.uk/contact-student-loans-company/y/updating-your-details', ''],
+  'NHS': ['https://www.nhs.uk/nhs-services/gps/how-to-register-with-a-gp-surgery/', 'Your GP surgery updates your NHS record; the NHS App cannot change your name.'],
+  'Google': ['https://myaccount.google.com/personal-info', 'Personal info → Name. Your legal name for payments is separate (Name → Legal name) and can take up to 5 working days.'],
+  'Microsoft': ['https://account.microsoft.com/profile', 'Your info → Edit name.'],
+};
+
+export const DIRECTORY = D.map(([name, category, priority, domains, merchants]) => {
+  const [url = '', tip = ''] = LINKS[name] || [];
+  return { name, category, priority, domains, merchants, url, tip };
+});
+
+export function findByName(name) {
+  const n = String(name || '').toLowerCase();
+  return DIRECTORY.find((o) => o.name.toLowerCase() === n) || null;
+}
+
+/** A link that finds an organisation's name-change instructions when we have no direct page. */
+export function searchLink(org) {
+  return `https://duckduckgo.com/?q=${encodeURIComponent(`${org} change name after marriage`)}`;
+}
 
 // Two-label public suffixes we care about, so "mail.barclays.co.uk" -> "barclays.co.uk".
 const SECOND_LEVEL = new Set(['co.uk', 'org.uk', 'gov.uk', 'ac.uk', 'nhs.uk', 'me.uk', 'ltd.uk', 'plc.uk', 'com.au', 'co.nz', 'co.za', 'com.br', 'co.in', 'co.jp']);

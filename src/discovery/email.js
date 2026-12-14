@@ -10,7 +10,6 @@ export const IMAP_PRESETS = {
   gmail: { label: 'Gmail', host: 'imap.gmail.com', port: 993, help: 'Turn on 2-Step Verification, then create an App Password at myaccount.google.com/apppasswords and use it here.' },
   icloud: { label: 'iCloud Mail', host: 'imap.mail.me.com', port: 993, help: 'Create an app-specific password at appleid.apple.com (Sign-In and Security).' },
   yahoo: { label: 'Yahoo Mail', host: 'imap.mail.yahoo.com', port: 993, help: 'Generate an app password in Yahoo Account Security.' },
-  outlook: { label: 'Outlook / Hotmail', host: 'outlook.office365.com', port: 993, help: 'Microsoft has largely disabled password-based IMAP for personal Outlook accounts; this may not work. Bank CSV import is a good alternative.' },
   custom: { label: 'Other (IMAP)', host: '', port: 993, help: 'Use your provider\'s IMAP server details.' },
 };
 
@@ -23,11 +22,36 @@ function pickMailbox(list) {
   return all ? all.path : 'INBOX';
 }
 
+/** Collects sender statistics from message headers (from address, subject, date). */
+export function createTally(ownEmail) {
+  const senders = new Map(); // baseDomain -> stats
+  const ownDomain = baseDomain(String(ownEmail || '').split('@')[1] || '');
+  let scanned = 0;
+  return {
+    senders,
+    get scanned() { return scanned; },
+    add(from, subjectRaw, dateRaw) {
+      scanned += 1;
+      if (!from || !String(from).includes('@')) return;
+      const host = String(from).split('@')[1].toLowerCase();
+      const base = baseDomain(host);
+      if (!base || PERSONAL_EMAIL_DOMAINS.has(base) || PERSONAL_EMAIL_DOMAINS.has(host) || base === ownDomain) return;
+      const subject = String(subjectRaw || '').slice(0, 160);
+      const date = dateRaw ? new Date(dateRaw) : null;
+      let s = senders.get(base);
+      if (!s) { s = { base, host, count: 0, accountHits: 0, marketingHits: 0, subjects: [], recent: [] }; senders.set(base, s); }
+      s.count += 1;
+      if (ACCOUNT_RE.test(subject)) s.accountHits += 1;
+      if (MARKETING_RE.test(subject)) s.marketingHits += 1;
+      if (s.subjects.length < 8 && !s.subjects.includes(subject)) s.subjects.push(subject);
+      if (date && !Number.isNaN(date.getTime())) s.recent.push({ subject, date });
+    },
+  };
+}
+
 export async function scanMailbox({ host, port = 993, user, pass, months = 24, limit = 8000 }, userId, onProgress = () => {}) {
   const client = new ImapFlow({ host, port: Number(port) || 993, secure: true, auth: { user, pass }, logger: false, socketTimeout: 120000 });
-  const senders = new Map(); // baseDomain -> stats
-  const ownDomain = baseDomain(String(user).split('@')[1] || '');
-  let scanned = 0;
+  const tally = createTally(user);
   await client.connect();
   try {
     const mailbox = pickMailbox(await client.list());
@@ -40,22 +64,8 @@ export async function scanMailbox({ host, port = 993, user, pass, months = 24, l
       onProgress({ phase: 'fetching', total: uids.length, scanned: 0, mailbox });
       if (uids.length) {
         for await (const msg of client.fetch(uids, { envelope: true }, { uid: true })) {
-          scanned += 1;
-          if (scanned % 250 === 0) onProgress({ phase: 'fetching', total: uids.length, scanned, mailbox });
-          const from = msg.envelope?.from?.[0]?.address;
-          if (!from || !from.includes('@')) continue;
-          const host = from.split('@')[1].toLowerCase();
-          const base = baseDomain(host);
-          if (!base || PERSONAL_EMAIL_DOMAINS.has(base) || PERSONAL_EMAIL_DOMAINS.has(host) || base === ownDomain) continue;
-          const subject = String(msg.envelope.subject || '').slice(0, 160);
-          const date = msg.envelope.date ? new Date(msg.envelope.date) : null;
-          let s = senders.get(base);
-          if (!s) { s = { base, host, count: 0, accountHits: 0, marketingHits: 0, subjects: [], recent: [] }; senders.set(base, s); }
-          s.count += 1;
-          if (ACCOUNT_RE.test(subject)) s.accountHits += 1;
-          if (MARKETING_RE.test(subject)) s.marketingHits += 1;
-          if (s.subjects.length < 8 && !s.subjects.includes(subject)) s.subjects.push(subject);
-          if (date) s.recent.push({ subject, date });
+          tally.add(msg.envelope?.from?.[0]?.address, msg.envelope?.subject, msg.envelope?.date);
+          if (tally.scanned % 250 === 0) onProgress({ phase: 'fetching', total: uids.length, scanned: tally.scanned, mailbox });
         }
       }
     } finally {
@@ -64,8 +74,13 @@ export async function scanMailbox({ host, port = 993, user, pass, months = 24, l
   } finally {
     await client.logout().catch(() => {});
   }
+  onProgress({ phase: 'analysing', scanned: tally.scanned });
+  return analyseSenders(tally, userId);
+}
 
-  onProgress({ phase: 'analysing', scanned });
+/** Turn collected sender statistics into suggestions and confirmation flags. */
+export async function analyseSenders(tally, userId) {
+  const { senders, scanned } = tally;
   const result = { scanned, senders: senders.size, new: 0, updated: 0, confirmations: 0 };
   const unknown = [];
 

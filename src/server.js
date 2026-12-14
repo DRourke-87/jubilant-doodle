@@ -8,9 +8,10 @@ import {
   pruneSessions, loginThrottle, loginFailed, loginSucceeded, encrypt, decrypt,
 } from './auth.js';
 import { PRIORITIES, PRIORITY_LABEL, CATEGORIES } from './catalog.js';
-import { STATUSES, seedTemplates, listTasks, getTask, createTask, updateTask, deleteTask, summary } from './tasks.js';
+import { STATUSES, seedTemplates, listTasks, getTask, createTask, updateTask, deleteTask, summary, directoryWithStatus, addFromDirectory, refreshTemplateText } from './tasks.js';
 import { listSuggestions, acceptSuggestion, dismissSuggestion, restoreSuggestion } from './discovery/suggest.js';
 import { IMAP_PRESETS, scanMailbox } from './discovery/email.js';
+import { microsoftAvailable, microsoftStatus, startAuth, finishAuth, disconnect as msDisconnect, scanMicrosoft, redirectUri } from './discovery/microsoft.js';
 import { extractTransactions, analyseTransactions, plaidAvailable, plaidLinkToken, plaidExchange, plaidSync, plaidItems, plaidRemove } from './discovery/bank.js';
 import { aiAvailable, aiEnabled, draftLetter } from './ai.js';
 import { profile, templateLetter, calendarIcs, smtpConfigured, sendDigest, digestText, startScheduler } from './automation.js';
@@ -142,6 +143,7 @@ app.get('/api/settings', (req, res) => {
     aiAvailable: aiAvailable(), aiEnabled: aiEnabled(),
     smtp: smtpConfigured(), plaid: plaidAvailable(), plaidEnv: process.env.PLAID_ENV || 'sandbox',
     imapSaved: imap ? { host: imap.host, user: imap.user } : null,
+    microsoft: { available: microsoftAvailable(), status: microsoftStatus(), redirectUri: redirectUri(BASE_URL) },
     lastEmailScan: getSetting('lastEmailScan', null),
     baseUrl: BASE_URL,
   });
@@ -166,6 +168,8 @@ app.get('/api/tasks', (req, res) => res.json(listTasks()));
 app.post('/api/tasks', (req, res) => {
   try { res.json(getTask(createTask(req.body || {}, req.user.id))); } catch (e) { res.status(400).json({ error: e.message }); }
 });
+app.get('/api/directory', (req, res) => res.json(directoryWithStatus()));
+app.post('/api/directory/add', (req, res) => res.json({ added: addFromDirectory(req.body?.names, req.user.id) }));
 app.post('/api/tasks/restore-defaults', (req, res) => { seedTemplates(getSetting('country', 'UK')); res.json({ ok: true }); });
 app.get('/api/tasks/:id', (req, res) => {
   const t = getTask(Number(req.params.id));
@@ -244,6 +248,33 @@ app.post('/api/discover/email', (req, res) => {
   res.json({ jobId });
 });
 
+// Hotmail / Outlook.com via "Sign in with Microsoft" (IMAP passwords are blocked by Microsoft).
+app.get('/api/oauth/microsoft/start', (req, res) => {
+  if (!microsoftAvailable()) return res.redirect('/#discover/ms-unavailable');
+  res.redirect(startAuth(req.user.id, BASE_URL));
+});
+app.get('/api/oauth/microsoft/callback', wrap(async (req, res) => {
+  if (req.query.error) return res.redirect(`/#discover/ms-error/${encodeURIComponent(String(req.query.error_description || req.query.error).slice(0, 200))}`);
+  try {
+    await finishAuth(String(req.query.state || ''), String(req.query.code || ''), BASE_URL);
+    res.redirect('/#discover/ms-connected');
+  } catch (e) {
+    res.redirect(`/#discover/ms-error/${encodeURIComponent(e.message.slice(0, 200))}`);
+  }
+}));
+app.post('/api/discover/microsoft', (req, res) => {
+  if (!microsoftStatus()) return res.status(400).json({ error: 'Connect a Microsoft account first.' });
+  const months = Math.max(1, Math.min(120, Number(req.body?.months) || 24));
+  const userId = req.user.id;
+  const jobId = startJob(async (progress) => {
+    const result = await scanMicrosoft({ months }, userId, BASE_URL, progress);
+    setSetting('lastEmailScan', { at: new Date().toISOString(), ...result });
+    return result;
+  });
+  res.json({ jobId });
+});
+app.post('/api/discover/microsoft/disconnect', (req, res) => { msDisconnect(); res.json({ ok: true }); });
+
 app.post('/api/discover/email/forget', (req, res) => { setSetting('imap', null); res.json({ ok: true }); });
 
 app.get('/api/jobs/:id', (req, res) => {
@@ -304,6 +335,7 @@ app.use((err, req, res, _next) => {
 app.use(express.static(path.join(ROOT, 'public'), { index: 'index.html', maxAge: '1h' }));
 app.get('*', (req, res) => res.sendFile(path.join(ROOT, 'public/index.html')));
 
+if (userCount() > 0) refreshTemplateText(getSetting('country', 'UK'));
 setInterval(pruneSessions, 6 * 3600e3).unref();
 startScheduler(BASE_URL);
 app.listen(PORT, () => console.log(`Name Change Hub running on ${BASE_URL} (port ${PORT})`));

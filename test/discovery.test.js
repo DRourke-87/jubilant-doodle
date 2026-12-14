@@ -67,3 +67,34 @@ test('templates seed, order by priority, and status flow works', () => {
   assert.equal(s.counts.done, 1);
   assert.equal(s.counts.skipped, 1);
 });
+
+test('directory entries carry direct links and are added with tips', async () => {
+  const { DIRECTORY, findByName, searchLink } = await import('../src/catalog.js');
+  const { directoryWithStatus, addFromDirectory, listTasks: lt } = await import('../src/tasks.js');
+  assert.ok(DIRECTORY.filter((d) => d.url).length >= 30);
+  assert.match(findByName('Nationwide').url, /^https:\/\/www\.nationwide\.co\.uk\//);
+  assert.match(searchLink('Monzo'), /duckduckgo\.com\/\?q=Monzo%20change%20name/);
+  const added = addFromDirectory(['Monzo', 'Vodafone', 'Nope'], null);
+  assert.equal(added, 2);
+  assert.equal(addFromDirectory(['Monzo'], null), 0, 'no duplicates');
+  const monzo = lt().find((t) => t.org === 'Monzo');
+  assert.match(monzo.url, /monzo\.com\/help/);
+  assert.match(monzo.how, /In-app chat/);
+  assert.ok(directoryWithStatus().find((o) => o.name === 'Vodafone').added);
+});
+
+test('email tally + analysis works for any mail source', async () => {
+  const { createTally, analyseSenders } = await import('../src/discovery/email.js');
+  const tally = createTally('emma@hotmail.co.uk');
+  tally.add('alerts@email.nationwide.co.uk', 'Your statement is ready', '2026-11-01T10:00:00Z');
+  tally.add('friend@gmail.com', 'Hi', '2026-11-02T10:00:00Z');
+  tally.add('billing@riversidepilates.co.uk', 'Your membership renewal', '2026-10-01T10:00:00Z');
+  tally.add('billing@riversidepilates.co.uk', 'Payment receipt', '2026-11-01T10:00:00Z');
+  tally.add('billing@riversidepilates.co.uk', 'Your account', '2026-12-01T10:00:00Z');
+  const r = await analyseSenders(tally, null);
+  assert.equal(r.scanned, 5);
+  assert.equal(r.senders, 2, 'personal gmail ignored');
+  const { listSuggestions: ls } = await import('../src/discovery/suggest.js');
+  const names = ls().map((s) => s.name);
+  assert.ok(names.includes('Nationwide'));
+});

@@ -1,5 +1,5 @@
 import { db, tx } from '../db.js';
-import { CATEGORIES, PRIORITIES } from '../catalog.js';
+import { CATEGORIES, PRIORITIES, CATEGORY_HOWTO, findByName } from '../catalog.js';
 import { createTask } from '../tasks.js';
 
 const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
@@ -49,13 +49,16 @@ export function acceptSuggestion(id, userId, overrides = {}) {
   const s = db.prepare('SELECT * FROM suggestions WHERE id = ?').get(id);
   if (!s || s.status !== 'pending') return null;
   return tx(() => {
+    const known = findByName(s.name);
+    const category = overrides.category || s.category;
     const taskId = createTask({
       title: `Update ${overrides.name || s.name}`,
       org: overrides.name || s.name,
-      category: overrides.category || s.category,
+      category,
       priority: overrides.priority || s.priority,
       domain: s.domain,
-      url: s.domain ? `https://${s.domain}` : '',
+      url: known?.url || (s.domain ? `https://${s.domain}` : ''),
+      how: known?.tip || CATEGORY_HOWTO[category] || '',
     }, userId, s.source, s.evidence);
     db.prepare("UPDATE suggestions SET status = 'accepted', task_id = ?, updated_at = datetime('now') WHERE id = ?").run(taskId, id);
     return taskId;

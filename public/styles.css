@@ -164,3 +164,9 @@ progress { width: 100%; height: 10px; accent-color: var(--accent); }
 .grid { align-items: start; }
 a.card { text-decoration: none; color: inherit; }
 .filters > select, .filters > input { width: auto; flex: 1 1 180px; }
+details.imap { margin-top: 1rem; border-top: 1px solid var(--line); padding-top: .75rem; }
+details.imap summary { cursor: pointer; font-weight: 600; margin-bottom: .5rem; }
+fieldset.cl-group { margin: .75rem 0 0; }
+fieldset.cl-group legend { padding: 0 .3rem; }
+.cl-item { padding: .3rem 0; }
+.sticky-foot { position: sticky; bottom: -3rem; background: var(--bg); padding: .75rem 0; }

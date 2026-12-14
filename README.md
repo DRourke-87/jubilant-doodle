@@ -15,7 +15,16 @@ A private, password-protected website that walks someone through changing their 
 - Each item has fields for a reference number, contact details and notes, plus a full history of who changed what and when.
 - Items can be skipped when they don't apply (with a reason), restored later, or added by hand.
 
+**Direct links to each organisation's name-change page.** Researched in December 2026:
+- GOV.UK services (passport, DVLA, HMRC, Land Registry, student loans, deed poll), plus GHIC and ESTA.
+- The main banks and card providers: Barclays, HSBC, Lloyds, Halifax, NatWest, Nationwide, Santander, Monzo, Starling, Amex and others.
+- Pension providers, insurers, phone and broadband providers, NS&I and TV Licensing.
+- Where we have it, each item says what that organisation needs (for example: "post form D1 with the *original* certificate").
+- **Add from common list** (on the Checklist page) lets you tick off everywhere you have an account, and adds each one with its link.
+- Every item also has a "Find their name-change page" search button, for organisations without a known link.
+
 **Discover: finding accounts automatically.**
+- **Hotmail / Outlook.com / Live:** "Sign in with Microsoft" (read-only, via Microsoft Graph). Microsoft no longer lets personal accounts use IMAP with a password or app password. This needs a one-off setup; see *Connecting Hotmail* below.
 - **Email scan (IMAP):** Gmail, iCloud, Yahoo or any IMAP server, using an app password. It reads only sender addresses and subject lines, never message contents. It recognises about 145 UK/US organisations: banks, pensions, insurers, utilities, phone companies, government, travel, shops and subscriptions. Other senders that look like accounts (statements, bills, renewals) are suggested too.
 - **Bank statement CSV:** export transactions from any bank and upload them. Direct debits, standing orders and recurring payments are matched to organisations. The file is analysed in memory and never stored.
 - **Open Banking (optional, via Plaid):** link a bank read-only. The bank itself and its recurring payments become suggestions.
@@ -73,10 +82,27 @@ On Fly.io, Render or Railway: deploy the Dockerfile, attach a persistent volume 
 
 | Feature | How to enable |
 |---|---|
-| Email scan | Nothing to configure. Each user enters their mailbox and an **app password**. Gmail needs 2-Step Verification, then an app password from myaccount.google.com/apppasswords. Microsoft has turned off password sign-in over IMAP for most personal Outlook/Hotmail accounts; use the CSV import instead. |
+| Email scan (Gmail, iCloud, Yahoo) | Nothing to configure. Each user enters their mailbox and an **app password**. Gmail needs 2-Step Verification, then an app password from myaccount.google.com/apppasswords. |
+| Hotmail / Outlook.com | One-off Microsoft app registration; see *Connecting Hotmail* below. |
 | Open Banking | Create a Plaid account at dashboard.plaid.com and set `PLAID_CLIENT_ID`, `PLAID_SECRET` and `PLAID_ENV` (`sandbox` to test with fake banks, `production` for real ones; production requires Plaid approval). |
 | AI classification / drafting | Set `ANTHROPIC_API_KEY`, then tick the AI option in **Settings**. The AI only ever sees sender domains, subject lines or payee names. |
 | Email digests | Set the `SMTP_*` variables (any SMTP provider, e.g. a Gmail app password with `smtp.gmail.com:587`). Then choose daily or weekly in Settings. |
+
+## Connecting Hotmail
+
+Microsoft blocks password and app-password sign-in over IMAP for Hotmail/Outlook.com. Instead, the site asks you to "Sign in with Microsoft" and requests read-only access to mail. For that to work, your copy of the site must be registered with Microsoft once. This takes about 10 minutes and costs nothing.
+
+1. Go to **entra.microsoft.com** (or portal.azure.com), open **App registrations** and choose **New registration**. If your personal Microsoft account has no directory yet, Microsoft will ask you to create a free Azure account first. It may ask for a card to verify your identity, but app registrations are not charged for.
+2. Fill in the registration:
+   - **Name:** Name Change Hub
+   - **Supported account types:** Personal Microsoft accounts only
+   - **Redirect URI:** platform **Web**, value `https://YOUR-DOMAIN/api/oauth/microsoft/callback`. For local testing, `http://localhost:3000/api/oauth/microsoft/callback` also works. The exact value is in `.env.example`.
+3. Under **Certificates & secrets**, choose **New client secret** and copy its **Value**.
+4. Under **API permissions**, choose **Add a permission → Microsoft Graph → Delegated** and add `Mail.Read`, `User.Read` and `offline_access`.
+5. In `.env`, set `MS_CLIENT_ID` (the "Application (client) ID" on the app's Overview page) and `MS_CLIENT_SECRET`. Then restart the site.
+6. On the Discover page, click **Sign in with Microsoft** and sign in with the Hotmail account. The first scan starts automatically. While the account stays connected, it's re-checked weekly for new accounts and for "your details have been updated" confirmation emails.
+
+The site reads only each email's sender, subject and date. The Microsoft refresh token is stored encrypted, and **Disconnect** removes it. You can also revoke access at any time from account.microsoft.com → Privacy → Apps and services.
 
 ## Project layout
 
@@ -88,7 +114,8 @@ src/catalog.js           UK/US checklists and the organisation directory
 src/tasks.js             Task model, status rules, progress summary
 src/automation.js        Letters, calendar feed, digest emails, scheduler
 src/ai.js                Optional Claude classification / letter drafting
-src/discovery/email.js   IMAP header scan + confirmation detection
+src/discovery/email.js   IMAP header scan, sender analysis + confirmation detection
+src/discovery/microsoft.js Hotmail/Outlook.com via Microsoft Graph (OAuth + PKCE)
 src/discovery/bank.js    CSV statement analysis + Plaid Open Banking
 src/discovery/suggest.js Suggestion de-duplication, accept/dismiss
 public/                  Single-page front end (no build step)
