@@ -469,6 +469,13 @@ async function renderDiscover() {
     <section class="card">
       <h2>🏦 Upload a bank statement</h2>
       <p class="small muted">Export 6–12 months of transactions as <strong>CSV</strong> from your banking app or website (works with any bank, for each account or card). Direct debits, standing orders and subscriptions are matched to organisations. The file is analysed and discarded — not stored.</p>
+      <details class="small"><summary>How to export from common UK banks</summary>
+        <ul class="small">
+          <li><strong>Monzo</strong>: in the app, tap your account, then <em>Statements</em> (or search transactions), choose a date range and pick <em>CSV</em>. Export each joint or personal account separately.</li>
+          <li><strong>NatWest</strong>: in online banking (website, not the app), open the account, then <em>Statements → Download transactions</em>, choose <em>CSV</em>. It only goes back about 3 months per download, so do 2–4 downloads and upload them all together.</li>
+          <li><strong>Others</strong>: look for “Export”, “Download transactions” or “Statements” and choose CSV (not PDF).</li>
+        </ul>
+      </details>
       <form id="csv-form" class="stack">
         <input type="file" id="csv-file" accept=".csv,text/csv" multiple aria-label="CSV statements">
         <button class="primary" type="submit">Analyse statements</button>

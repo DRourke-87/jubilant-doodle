@@ -98,3 +98,27 @@ test('email tally + analysis works for any mail source', async () => {
   const names = ls().map((s) => s.name);
   assert.ok(names.includes('Nationwide'));
 });
+
+test('Monzo and NatWest CSV exports are understood', async () => {
+  const monzo = `Transaction ID,Date,Time,Type,Name,Emoji,Category,Amount,Currency,Local amount,Local currency,Notes and #tags,Address,Receipt,Description,Category split,Money Out,Money In
+tx_0001,01/03/2026,09:00:00,Direct Debit,Vodafone,📱,Bills,-25.00,GBP,-25.00,GBP,,,,VODAFONE LTD,,-25.00,
+tx_0002,02/03/2026,10:00:00,Pot transfer,Savings,💰,Savings,-100.00,GBP,-100.00,GBP,,,,,,-100.00,
+tx_0003,03/03/2026,11:00:00,Card payment,Netflix,🎬,Entertainment,-10.99,GBP,-10.99,GBP,,,,NETFLIX.COM,,-10.99,
+`;
+  const m = extractTransactions(monzo);
+  assert.equal(m.length, 2, 'pot transfers skipped');
+  assert.ok(!m[0].description.includes('tx_0001'), 'transaction ID not used as description');
+  assert.match(m[0].description, /Vodafone/);
+  assert.equal(m[0].type, 'Direct Debit');
+
+  const natwest = `Date,Type,Description,Value,Balance,Account Name,Account Number
+01/03/2026,D/D,"'BRITISH GAS",-60.00,940.00,"'JOINT ACCOUNT","'123456-12345678"
+02/03/2026,S/O,"'HOMELY GYM CLUB",-35.00,905.00,"'JOINT ACCOUNT","'123456-12345678"
+`;
+  const n = extractTransactions(natwest);
+  assert.equal(n.length, 2);
+  assert.equal(n[0].description, 'BRITISH GAS');
+  assert.equal(n[1].type, 'S/O');
+  await analyseTransactions(n);
+  assert.ok(listSuggestions().some((s) => s.name === 'Homely Gym Club'), 'S/O counts as a mandate even in one month');
+});

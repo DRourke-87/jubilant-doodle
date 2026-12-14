@@ -59,6 +59,8 @@ Open the site and create the first account. Then go to **Settings → People** a
 
 ## Deploy it privately
 
+> **Not GitHub Pages.** Pages only serves static files, so it can't run the login, database, email scanning or reminders. Pages sites are also always public. Host it on a server or app platform as below. Keep personal data out of this repository: it lives only in the server's `DATA_DIR`.
+
 Any small server or app platform works. The simplest option is Docker on a VPS behind a reverse proxy that handles HTTPS.
 
 ```bash

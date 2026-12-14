@@ -41,13 +41,15 @@ export function extractTransactions(text) {
   let h = rows.slice(0, 10).findIndex((r) => r.some((c) => DESC_HEADERS.test(c)) && r.some((c) => DATE_HEADERS.test(c)));
   if (h < 0) h = 0;
   const header = rows[h] || [];
-  const descCols = header.map((c, i) => (DESC_HEADERS.test(c) && !DATE_HEADERS.test(c) && !/balance|category|type|account|sort/i.test(c) ? i : -1)).filter((i) => i >= 0);
+  const descCols = header.map((c, i) => (DESC_HEADERS.test(c) && !DATE_HEADERS.test(c) && !/balance|category|type|account|sort|\bid\b|emoji|receipt|currency|address/i.test(c) ? i : -1)).filter((i) => i >= 0);
   const dateCol = header.findIndex((c) => DATE_HEADERS.test(c));
   const amountCol = header.findIndex((c) => AMOUNT_HEADERS.test(c));
   const typeCol = header.findIndex((c) => /^\s*(type|transaction type)\s*$/i.test(c));
   if (!descCols.length) throw new Error('Could not find a description/payee column. Export your statement as CSV with headers.');
-  return rows.slice(h + 1).map((r) => ({
-    description: descCols.map((i) => r[i] || '').join(' ').trim(),
+  // Skip moves between her own accounts/pots (Monzo "Pot transfer", NatWest "TFR"-type rows are kept: they can be standing orders).
+  return rows.slice(h + 1).filter((r) => !(typeCol >= 0 && /^pot transfer$/i.test((r[typeCol] || '').trim()))).map((r) => ({
+    // NatWest prefixes descriptions with an apostrophe to stop Excel treating them as formulas.
+    description: [...new Set(descCols.map((i) => (r[i] || '').trim().replace(/^'+/, '')).filter(Boolean))].join(' ').trim(),
     date: dateCol >= 0 ? r[dateCol] : '',
     amount: amountCol >= 0 ? r[amountCol] : '',
     type: typeCol >= 0 ? r[typeCol] : '',
@@ -86,7 +88,7 @@ export async function analyseTransactions(txns, sourceLabel = 'bank statement') 
     if (!g) { g = { key, count: 0, months: new Set(), mandate: false, samples: [], raw: t.description }; groups.set(key, g); }
     g.count += 1;
     g.months.add(monthOf(t.date));
-    if (/\b(DIRECT DEBIT|DD|STANDING ORDER|SO)\b/i.test(t.description) || /^(DD|SO|DIRECT DEBIT|STANDING ORDER)$/i.test(t.type || '')) g.mandate = true;
+    if (/\b(DIRECT DEBIT|DD|STANDING ORDER|SO)\b/i.test(t.description) || /^(DD|SO|D\/D|S\/O|DIRECT DEBIT|STANDING ORDER)$/i.test((t.type || '').trim())) g.mandate = true;
     if (g.samples.length < 5 && !g.samples.includes(t.description)) g.samples.push(t.description.slice(0, 120));
   }
 
