@@ -121,13 +121,14 @@ export function startScheduler(baseUrl) {
     }
     // Automatic weekly re-scan of saved mailbox / linked banks (looks for confirmations and new accounts)
     if (r.autoRescan && dow === 0) {
-      const imap = getSetting('imap', null);
+      const emailOn = /^(on|1|true|yes)$/i.test(process.env.EMAIL_SCAN || '');
+      const imap = emailOn ? getSetting('imap', null) : null;
       if (imap?.pass) {
         await scanMailbox({ ...imap, pass: decrypt(imap.pass), months: 2 }, null)
           .then((res) => setSetting('lastEmailScan', { at: new Date().toISOString(), ...res, auto: true }))
           .catch((e) => console.warn('[auto-scan email]', e.message));
       }
-      if (microsoftStatus()) {
+      if (emailOn && microsoftStatus()) {
         await scanMicrosoft({ months: 2 }, null, baseUrl)
           .then((res) => setSetting('lastEmailScan', { at: new Date().toISOString(), ...res, auto: true }))
           .catch((e) => console.warn('[auto-scan microsoft]', e.message));

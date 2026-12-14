@@ -92,6 +92,8 @@ On Fly.io, Render or Railway: deploy the Dockerfile, attach a persistent volume 
 
 ## Connecting Hotmail
 
+> Email scanning is **switched off by default**. Set `EMAIL_SCAN=on` to show it on the Discover page. Without it, the bank statement upload and the common list still find and add everything.
+
 Microsoft blocks password and app-password sign-in over IMAP for Hotmail/Outlook.com. Instead, the site asks you to "Sign in with Microsoft" and requests read-only access to mail. For that to work, your copy of the site must be registered with Microsoft once. This takes about 10 minutes and costs nothing.
 
 1. Go to **entra.microsoft.com** (or portal.azure.com), open **App registrations** and choose **New registration**. If your personal Microsoft account has no directory yet, Microsoft will ask you to create a free Azure account first. It may ask for a card to verify your identity, but app registrations are not charged for.

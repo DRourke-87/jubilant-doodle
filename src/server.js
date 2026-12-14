@@ -10,6 +10,7 @@ import {
 import { PRIORITIES, PRIORITY_LABEL, CATEGORIES } from './catalog.js';
 import { STATUSES, seedTemplates, listTasks, getTask, createTask, updateTask, deleteTask, summary, directoryWithStatus, addFromDirectory, refreshTemplateText } from './tasks.js';
 import { listSuggestions, acceptSuggestion, dismissSuggestion, restoreSuggestion } from './discovery/suggest.js';
+export const EMAIL_SCAN = /^(on|1|true|yes)$/i.test(process.env.EMAIL_SCAN || '');
 import { IMAP_PRESETS, scanMailbox } from './discovery/email.js';
 import { microsoftAvailable, microsoftStatus, startAuth, finishAuth, disconnect as msDisconnect, scanMicrosoft, redirectUri } from './discovery/microsoft.js';
 import { extractTransactions, analyseTransactions, plaidAvailable, plaidLinkToken, plaidExchange, plaidSync, plaidItems, plaidRemove } from './discovery/bank.js';
@@ -143,6 +144,7 @@ app.get('/api/settings', (req, res) => {
     aiAvailable: aiAvailable(), aiEnabled: aiEnabled(),
     smtp: smtpConfigured(), plaid: plaidAvailable(), plaidEnv: process.env.PLAID_ENV || 'sandbox',
     imapSaved: imap ? { host: imap.host, user: imap.user } : null,
+    emailScan: EMAIL_SCAN,
     microsoft: { available: microsoftAvailable(), status: microsoftStatus(), redirectUri: redirectUri(BASE_URL) },
     lastEmailScan: getSetting('lastEmailScan', null),
     baseUrl: BASE_URL,
@@ -225,6 +227,8 @@ function friendlyImapError(e) {
   return msg;
 }
 
+// Email scanning is switched off unless EMAIL_SCAN=on (Hotmail needs a Microsoft app registration).
+app.use(['/api/discover/imap-presets', '/api/discover/email', '/api/discover/microsoft', '/api/oauth/microsoft'], (req, res, next) => (EMAIL_SCAN ? next() : res.status(404).json({ error: 'Email scanning is switched off.' })));
 app.get('/api/discover/imap-presets', (req, res) => res.json(IMAP_PRESETS));
 
 app.post('/api/discover/email', (req, res) => {

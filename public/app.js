@@ -428,7 +428,7 @@ function addTaskForm() {
 // ---------- discover ----------
 let presets = null;
 async function renderDiscover() {
-  presets = presets || await api('GET', '/api/discover/imap-presets');
+  if (S.settings.emailScan) presets = presets || await api('GET', '/api/discover/imap-presets');
   const [suggestions, items] = await Promise.all([
     api('GET', `/api/suggestions?status=${S.showDismissed ? 'dismissed' : 'pending'}`),
     api('GET', '/api/plaid/items'),
@@ -437,9 +437,9 @@ async function renderDiscover() {
   const last = st.lastEmailScan;
   app().innerHTML = `
   <h1>Discover your accounts</h1>
-  <p class="muted">Find organisations that hold your old name — banks, pensions, utilities, subscriptions — and add them to the checklist in one click.</p>
+  <p class="muted">Find organisations that hold your old name by uploading bank statements, then add them to the checklist in one click.</p>
   <div class="grid grid-3">
-    <section class="card">
+    ${st.emailScan ? `    <section class="card">
       <h2>📧 Scan your email</h2>
       <p class="small muted">Reads only <strong>sender addresses and subject lines</strong> — never message contents. Also spots “your details have been updated” emails and flags those items as likely confirmed.</p>
       <h3>Hotmail / Outlook.com / Live</h3>
@@ -464,7 +464,8 @@ async function renderDiscover() {
       </form>
       </details>
       <div id="scan-status">${last ? `<p class="small muted">Last scan ${fmtDate(last.at)}: ${last.scanned} emails, ${last.new} new accounts${last.confirmations ? `, ${last.confirmations} confirmations` : ''}.</p>` : ''}</div>
-    </section>
+    </section>`
+    : ''}
 
     <section class="card">
       <h2>🏦 Upload a bank statement</h2>
@@ -515,11 +516,12 @@ async function renderDiscover() {
         <div class="row">${S.showDismissed
           ? `<button class="small" data-action="restore-sugg" data-id="${s.id}">Restore</button>`
           : `<button class="small primary" data-action="accept-sugg" data-id="${s.id}">Add</button><button class="small ghost" data-action="dismiss-sugg" data-id="${s.id}">Not needed</button>`}</div>
-      </div>`).join('')}</div>` : `<div class="empty">${S.showDismissed ? 'Nothing dismissed.' : 'No suggestions yet — run a scan above.'}</div>`}
+      </div>`).join('')}</div>` : `<div class="empty">${S.showDismissed ? 'Nothing dismissed.' : 'No suggestions yet — upload a bank statement.'}</div>`}
   </section>`;
 
   const msArg = location.hash.split('/').slice(1);
-  if (msArg[0] === 'ms-connected') {
+  if (!st.emailScan) { if (msArg[0]?.startsWith('ms-')) history.replaceState(null, '', '#discover'); }
+  else if (msArg[0] === 'ms-connected') {
     history.replaceState(null, '', '#discover');
     toast('Microsoft account connected — scanning now');
     runEmailScan({ months: 24 }, '/api/discover/microsoft', '#ms-status');
@@ -529,11 +531,11 @@ async function renderDiscover() {
   }
 
   const preset = $('#e-preset');
-  preset.addEventListener('change', () => {
+  if (preset) preset.addEventListener('change', () => {
     $('#e-help').textContent = presets[preset.value].help;
     $('#e-custom').hidden = preset.value !== 'custom';
   });
-  $('#email-form').addEventListener('submit', async (e) => {
+  $('#email-form')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const f = formData(e.target);
     runEmailScan(f);
