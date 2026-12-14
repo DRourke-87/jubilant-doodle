@@ -1,0 +1,186 @@
+// On-device "server": answers the same /api/* calls as src/server.js, but from an
+// encrypted SQLite database kept on the phone. Nothing is sent over the network.
+import initSqlJs from 'sql.js/dist/sql-wasm.js';
+import { db, getSetting, setSetting, tx, openDb, exportDb, closeDb, isOpen } from './db.js';
+import * as vault from './vault.js';
+import { PRIORITIES, PRIORITY_LABEL, CATEGORIES } from '../src/catalog.js';
+import { STATUSES, seedTemplates, listTasks, getTask, createTask, updateTask, deleteTask, summary, directoryWithStatus, addFromDirectory, refreshTemplateText } from '../src/tasks.js';
+import { listSuggestions, acceptSuggestion, dismissSuggestion, restoreSuggestion } from '../src/discovery/suggest.js';
+import { extractTransactions, analyseTransactions } from '../src/discovery/bank.js';
+import { profile, templateLetter, calendarIcs } from '../src/automation.js';
+
+const SQL = initSqlJs({ locateFile: () => 'sql-wasm.wasm' });
+const MIN_PW = 8;
+const fail = (status, error) => { throw Object.assign(new Error(error), { status }); };
+const pwError = (pw) => (typeof pw !== 'string' || pw.length < MIN_PW ? `Use at least ${MIN_PW} characters.` : null);
+const user = () => (isOpen() ? db.prepare('SELECT id, name, email FROM users ORDER BY id LIMIT 1').get() || null : null);
+
+function cleanProfile(p) {
+  const out = {};
+  for (const k of ['oldName', 'newName', 'marriageDate', 'address', 'email', 'phone']) if (k in p) out[k] = String(p[k] ?? '').slice(0, 500);
+  return out;
+}
+
+let saving = Promise.resolve();
+function persist() { saving = saving.then(() => vault.save(exportDb())); return saving; }
+
+let failures = 0, lockedUntil = 0;
+async function unlockWith(password) {
+  if (Date.now() < lockedUntil) fail(429, `Too many attempts. Try again in ${Math.ceil((lockedUntil - Date.now()) / 1000)}s.`);
+  let bytes;
+  try { bytes = await vault.unlock(String(password || '')); } catch (e) {
+    failures += 1;
+    if (failures >= 5) lockedUntil = Date.now() + 30000 * (failures - 4);
+    throw e;
+  }
+  failures = 0;
+  openDb(await SQL, bytes);
+  refreshTemplateText(getSetting('country', 'UK'));
+  await persist();
+}
+
+function lockNow() { closeDb(); vault.lock(); }
+
+const routes = [
+  ['GET', '/api/state', async () => ({ needsSetup: !(await vault.hasVault()), user: user(), local: true })],
+  ['POST', '/api/setup', async (b) => {
+    if (await vault.hasVault()) fail(403, 'Already set up.');
+    if (!b.name) fail(400, 'Please enter your name.');
+    const e = pwError(b.password); if (e) fail(400, e);
+    const c = b.country === 'US' ? 'US' : 'UK';
+    openDb(await SQL);
+    tx(() => {
+      db.prepare('INSERT INTO users (email, name, pw_hash) VALUES (?, ?, ?)').run('', String(b.name).trim(), 'device');
+      setSetting('country', c);
+      setSetting('profile', { ...profile(), ...cleanProfile(b.profile || {}) });
+    });
+    seedTemplates(c);
+    await vault.createVault(b.password, exportDb());
+    return { ok: true };
+  }],
+  ['POST', '/api/login', async (b) => { await unlockWith(b.password); return { ok: true }; }],
+  ['POST', '/api/logout', async () => { await saving; lockNow(); return { ok: true }; }],
+  ['POST', '/api/password', async (b) => {
+    await vault.checkPassword(String(b.current || '')).catch(() => fail(400, 'Current password is incorrect.'));
+    const e = pwError(b.next); if (e) fail(400, e);
+    await saving;
+    await vault.rekey(b.next, exportDb());
+    return { ok: true };
+  }],
+  ['GET', '/api/users', async () => [user()]],
+  ['GET', '/api/meta', async () => ({ priorities: PRIORITIES, priorityLabels: PRIORITY_LABEL, categories: CATEGORIES, statuses: STATUSES })],
+  ['GET', '/api/settings', async () => ({
+    local: true, profile: profile(), country: getSetting('country', 'UK'),
+    reminders: getSetting('reminders', { digest: 'off', autoRescan: false }), followUpDays: getSetting('followUpDays', 14),
+    aiAvailable: false, aiEnabled: false, smtp: false, plaid: false, emailScan: false, imapSaved: null,
+    microsoft: { available: false, status: null }, lastEmailScan: null,
+  })],
+  ['PUT', '/api/settings', async (b) => {
+    if (b.profile) setSetting('profile', { ...profile(), ...cleanProfile(b.profile) });
+    if (b.followUpDays) setSetting('followUpDays', Math.max(1, Math.min(90, Number(b.followUpDays) || 14)));
+    if (b.country && ['UK', 'US'].includes(b.country) && b.country !== getSetting('country', 'UK')) { setSetting('country', b.country); seedTemplates(b.country); }
+    return { ok: true };
+  }],
+  ['GET', '/api/summary', async () => summary()],
+  ['GET', '/api/tasks', async () => listTasks()],
+  ['POST', '/api/tasks', async (b, u) => { try { return getTask(createTask(b, u.id)); } catch (e) { fail(400, e.message); } }],
+  ['GET', '/api/directory', async () => directoryWithStatus()],
+  ['POST', '/api/directory/add', async (b, u) => ({ added: addFromDirectory(b.names, u.id) })],
+  ['POST', '/api/tasks/restore-defaults', async () => { seedTemplates(getSetting('country', 'UK')); return { ok: true }; }],
+  ['GET', '/api/tasks/:id/letter', async (b, u, p, q) => {
+    const t = getTask(Number(p.id)); if (!t) fail(404, 'Not found');
+    return templateLetter(t, q.get('mode') === 'letter' ? 'letter' : 'email');
+  }],
+  ['GET', '/api/tasks/:id', async (b, u, p) => getTask(Number(p.id)) || fail(404, 'Not found')],
+  ['PATCH', '/api/tasks/:id', async (b, u, p) => updateTask(Number(p.id), b, u.id) || fail(404, 'Not found')],
+  ['DELETE', '/api/tasks/:id', async (b, u, p) => ({ ok: deleteTask(Number(p.id)) })],
+  ['GET', '/api/suggestions', async (b, u, p, q) => listSuggestions(['pending', 'dismissed', 'accepted'].includes(q.get('status')) ? q.get('status') : 'pending')],
+  ['POST', '/api/suggestions/accept-many', async (b, u) => ({ accepted: (Array.isArray(b.ids) ? b.ids : []).map((id) => acceptSuggestion(Number(id), u.id)).filter(Boolean).length })],
+  ['POST', '/api/suggestions/:id/accept', async (b, u, p) => { const id = acceptSuggestion(Number(p.id), u.id, b); return id ? { taskId: id } : fail(400, 'Suggestion is not pending.'); }],
+  ['POST', '/api/suggestions/:id/dismiss', async (b, u, p) => ({ ok: dismissSuggestion(Number(p.id)) })],
+  ['POST', '/api/suggestions/:id/restore', async (b, u, p) => ({ ok: restoreSuggestion(Number(p.id)) })],
+  ['POST', '/api/discover/csv', async (b) => {
+    const files = Array.isArray(b.files) ? b.files : [];
+    if (!files.length) fail(400, 'No file received.');
+    let txns = [];
+    for (const f of files) {
+      try { txns = txns.concat(extractTransactions(String(f.text || ''))); } catch (e) { fail(400, `${f.name}: ${e.message}`); }
+    }
+    return analyseTransactions(txns, 'bank statement');
+  }],
+  ['GET', '/api/plaid/items', async () => []],
+];
+const OPEN = new Set(['/api/state', '/api/setup', '/api/login', '/api/logout']);
+
+function match(method, path) {
+  for (const [m, pattern, fn] of routes) {
+    if (m !== method) continue;
+    const names = [];
+    const re = new RegExp(`^${pattern.replace(/:(\w+)/g, (_, n) => { names.push(n); return '([^/]+)'; })}$`);
+    const hit = path.match(re);
+    if (hit) return { fn, params: Object.fromEntries(names.map((n, i) => [n, decodeURIComponent(hit[i + 1])])) };
+  }
+  return null;
+}
+
+async function handle(method, url, body) {
+  const u = new URL(url, 'https://local.invalid');
+  try {
+    const r = match(method, u.pathname);
+    if (!r) fail(404, 'Not found');
+    const me = user();
+    if (!OPEN.has(u.pathname) && !me) fail(401, 'Please sign in.');
+    const data = await r.fn(body || {}, me, r.params, u.searchParams);
+    if (method !== 'GET' && !OPEN.has(u.pathname) && isOpen()) await persist();
+    return { status: 200, data };
+  } catch (e) {
+    if (!e.status) console.error(e);
+    return { status: e.status || 500, data: { error: e.message || 'Something went wrong.' } };
+  }
+}
+
+// Files the app produces (exports, calendar, backups) are handed to Android to save in Downloads.
+function saveFile(name, mime, text) {
+  if (window.AndroidBridge?.saveFile) {
+    const bytes = new TextEncoder().encode(text);
+    let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    const r = window.AndroidBridge.saveFile(name, mime, btoa(s));
+    if (String(r).startsWith('error:')) throw new Error(String(r).slice(6));
+    return r;
+  }
+  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([text], { type: mime })), download: name });
+  document.body.append(a); a.click(); a.remove();
+  return 'Downloads';
+}
+
+async function download(kind) {
+  if (!user()) fail(401, 'Please sign in.');
+  const stamp = new Date().toISOString().slice(0, 10);
+  if (kind === 'csv') {
+    const cols = ['title', 'org', 'category', 'priority', 'status', 'follow_up', 'submitted_at', 'completed_at', 'skip_reason', 'reference', 'notes', 'url'];
+    const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    return saveFile(`name-change-tracker-${stamp}.csv`, 'text/csv', [cols.join(','), ...listTasks().map((t) => cols.map((c) => esc(t[c])).join(','))].join('\n'));
+  }
+  if (kind === 'ics') return saveFile('name-change-follow-ups.ics', 'text/calendar', calendarIcs('Name Change Hub app'));
+  if (kind === 'backup') { await saving; return saveFile(`name-change-backup-${stamp}.nchub`, 'application/octet-stream', await vault.backupText()); }
+  fail(400, 'Unknown export');
+}
+
+async function restore(text, password) {
+  const bytes = await vault.restoreFromBackup(text, password);
+  closeDb();
+  openDb(await SQL, bytes);
+  await persist();
+}
+
+async function erase() { lockNow(); await vault.clearVault(); }
+
+// Lock again if the app has been in the background for a while.
+const AUTO_LOCK_MS = 15 * 60 * 1000;
+let hiddenAt = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { hiddenAt = Date.now(); return; }
+  if (hiddenAt && Date.now() - hiddenAt > AUTO_LOCK_MS && isOpen()) { lockNow(); window.dispatchEvent(new Event('hub-locked')); }
+});
+
+window.LocalHub = { ready: SQL.then(() => true), handle, download, restore, erase, minPassword: MIN_PW };

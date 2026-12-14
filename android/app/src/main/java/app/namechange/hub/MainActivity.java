@@ -2,143 +2,79 @@ package app.namechange.hub;
 
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.app.DownloadManager;
-import android.content.Context;
+import android.content.ContentValues;
 import android.content.Intent;
-import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Bundle;
-import android.os.Environment;
-import android.text.InputType;
-import android.view.Gravity;
-import android.view.View;
-import android.view.ViewGroup;
-import android.webkit.CookieManager;
-import android.webkit.URLUtil;
+import android.provider.MediaStore;
+import android.util.Base64;
+import android.view.WindowManager;
+import android.webkit.JavascriptInterface;
+import android.webkit.JsPromptResult;
+import android.webkit.JsResult;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
-import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
-import android.widget.Button;
 import android.widget.EditText;
-import android.widget.FrameLayout;
-import android.widget.LinearLayout;
-import android.widget.TextView;
-import android.widget.Toast;
+
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.util.HashMap;
+import java.util.Map;
 
 /**
- * A thin shell around the Name Change Hub website. On first run it asks for the server address
- * (e.g. https://namehub.tailXXXX.ts.net), then shows the site full-screen. All data stays on the server.
+ * Runs the whole Name Change Hub on the phone. The web app is bundled in assets/www and served from a
+ * private in-app address; its database lives in this app's private storage, encrypted with her password.
+ * The app makes no network requests: anything not from assets/www is blocked, and links to other
+ * websites open in the phone's browser instead.
  */
 public class MainActivity extends Activity {
+    private static final String HOST = "appassets.androidplatform.net";
+    private static final String HOME = "https://" + HOST + "/index.html";
     private static final int FILE_CHOOSER = 1;
-    private SharedPreferences prefs;
-    private FrameLayout root;
     private WebView web;
-    private LinearLayout panel;
-    private TextView title, message;
-    private EditText input;
-    private Button primary, secondary;
     private ValueCallback<Uri[]> filePathCallback;
-    private String server;
 
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        prefs = getSharedPreferences("hub", MODE_PRIVATE);
-        server = prefs.getString("server", null);
-
-        root = new FrameLayout(this);
+        // Keep her details out of the recent-apps preview and screenshots.
+        getWindow().setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE);
         web = new WebView(this);
-        root.addView(web, new FrameLayout.LayoutParams(-1, -1));
-        buildPanel();
-        setContentView(root);
-        setupWebView();
+        setContentView(web);
 
-        if (server == null) showSetup(null); else web.loadUrl(server);
-    }
-
-    private int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density); }
-
-    private void buildPanel() {
-        panel = new LinearLayout(this);
-        panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setGravity(Gravity.CENTER_VERTICAL);
-        panel.setBackgroundColor(0xFFFAF7F5);
-        panel.setPadding(dp(28), dp(28), dp(28), dp(28));
-        title = new TextView(this); title.setTextSize(24); title.setTextColor(0xFF7A3E5F);
-        message = new TextView(this); message.setTextSize(15); message.setTextColor(0xFF444444); message.setPadding(0, dp(12), 0, dp(12));
-        input = new EditText(this); input.setSingleLine(); input.setHint("https://namehub.tailXXXX.ts.net");
-        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
-        primary = new Button(this); secondary = new Button(this);
-        panel.addView(title); panel.addView(message); panel.addView(input); panel.addView(primary); panel.addView(secondary);
-        root.addView(panel, new FrameLayout.LayoutParams(-1, -1));
-        panel.setVisibility(View.GONE);
-    }
-
-    private void showSetup(String error) {
-        web.setVisibility(View.INVISIBLE);
-        title.setText("Name Change Hub");
-        message.setText(error != null ? error : "Enter the address of your Name Change Hub server. If it is on Tailscale, make sure Tailscale is connected first.");
-        input.setVisibility(View.VISIBLE);
-        input.setText(server == null ? "" : server);
-        primary.setText("Connect");
-        primary.setOnClickListener(v -> {
-            String u = normalise(input.getText().toString());
-            if (u == null) { message.setText("That doesn't look like a web address."); return; }
-            server = u; prefs.edit().putString("server", u).apply();
-            panel.setVisibility(View.GONE); web.setVisibility(View.VISIBLE); web.loadUrl(u);
-        });
-        secondary.setVisibility(View.GONE);
-        panel.setVisibility(View.VISIBLE);
-    }
-
-    private void showError(String detail) {
-        web.setVisibility(View.INVISIBLE);
-        title.setText("Can't reach the server");
-        message.setText("Is Tailscale connected (or are you on home Wi-Fi)?\n\n" + server + "\n" + detail);
-        input.setVisibility(View.GONE);
-        primary.setText("Try again");
-        primary.setOnClickListener(v -> { panel.setVisibility(View.GONE); web.setVisibility(View.VISIBLE); web.loadUrl(server); });
-        secondary.setText("Change server address");
-        secondary.setVisibility(View.VISIBLE);
-        secondary.setOnClickListener(v -> showSetup(null));
-        panel.setVisibility(View.VISIBLE);
-    }
-
-    private static String normalise(String s) {
-        s = s.trim();
-        if (s.isEmpty() || s.contains(" ")) return null;
-        if (!s.matches("(?i)^https?://.*")) s = "https://" + s;
-        while (s.endsWith("/")) s = s.substring(0, s.length() - 1);
-        Uri u = Uri.parse(s);
-        return u.getHost() == null ? null : s;
-    }
-
-    private void setupWebView() {
         WebSettings ws = web.getSettings();
         ws.setJavaScriptEnabled(true);
         ws.setDomStorageEnabled(true);
-        ws.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         ws.setAllowFileAccess(false);
         ws.setAllowContentAccess(false);
-        CookieManager.getInstance().setAcceptCookie(true);
+        ws.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        web.addJavascriptInterface(new Bridge(), "AndroidBridge");
 
         web.setWebViewClient(new WebViewClient() {
+            @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
+                Uri u = r.getUrl();
+                if (!HOST.equals(u.getHost())) return blocked();
+                String path = u.getPath() == null || u.getPath().equals("/") ? "/index.html" : u.getPath();
+                try {
+                    InputStream in = getAssets().open("www" + path);
+                    Map<String, String> headers = new HashMap<>();
+                    headers.put("Cache-Control", "no-store");
+                    return new WebResourceResponse(mime(path), mime(path).startsWith("text/") ? "utf-8" : null, 200, "OK", headers, in);
+                } catch (IOException e) { return blocked(); }
+            }
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 Uri u = r.getUrl();
-                Uri home = Uri.parse(server);
-                if (u.getHost() != null && u.getHost().equalsIgnoreCase(home.getHost())) return false;
-                try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (Exception e) { /* no app can open it */ }
-                return true; // other sites open in the phone's browser / mail / phone app
+                if (HOST.equals(u.getHost())) return false;
+                try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (Exception e) { /* nothing can open it */ }
+                return true; // organisations' websites, mailto: and tel: links open in other apps
             }
-            @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
-                if (r.isForMainFrame()) showError(e.getDescription().toString());
-            }
-            @Override public void onPageFinished(WebView v, String url) { CookieManager.getInstance().flush(); }
         });
 
         web.setWebChromeClient(new WebChromeClient() {
@@ -149,31 +85,65 @@ public class MainActivity extends Activity {
                 catch (Exception e) { filePathCallback = null; return false; }
                 return true;
             }
-            @Override public boolean onJsAlert(WebView v, String url, String msg, android.webkit.JsResult r) {
-                new AlertDialog.Builder(MainActivity.this).setMessage(msg).setPositiveButton("OK", (d, w) -> r.confirm()).setOnCancelListener(d -> r.cancel()).show();
+            @Override public boolean onJsAlert(WebView v, String url, String msg, JsResult r) {
+                new AlertDialog.Builder(MainActivity.this).setMessage(msg).setPositiveButton("OK", (d, w) -> r.confirm())
+                    .setOnCancelListener(d -> r.cancel()).show();
                 return true;
             }
-            @Override public boolean onJsConfirm(WebView v, String url, String msg, android.webkit.JsResult r) {
+            @Override public boolean onJsConfirm(WebView v, String url, String msg, JsResult r) {
                 new AlertDialog.Builder(MainActivity.this).setMessage(msg)
                     .setPositiveButton("OK", (d, w) -> r.confirm()).setNegativeButton("Cancel", (d, w) -> r.cancel())
                     .setOnCancelListener(d -> r.cancel()).show();
                 return true;
             }
+            @Override public boolean onJsPrompt(WebView v, String url, String msg, String def, JsPromptResult r) {
+                EditText input = new EditText(MainActivity.this);
+                input.setText(def == null ? "" : def);
+                new AlertDialog.Builder(MainActivity.this).setMessage(msg).setView(input)
+                    .setPositiveButton("OK", (d, w) -> r.confirm(input.getText().toString()))
+                    .setNegativeButton("Cancel", (d, w) -> r.cancel())
+                    .setOnCancelListener(d -> r.cancel()).show();
+                return true;
+            }
         });
 
-        web.setDownloadListener((url, ua, cd, mime, len) -> {
-            try {
-                DownloadManager.Request req = new DownloadManager.Request(Uri.parse(url));
-                req.addRequestHeader("Cookie", CookieManager.getInstance().getCookie(url));
-                req.addRequestHeader("X-Requested-With", "fetch");
-                req.setMimeType(mime);
-                req.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-                req.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, URLUtil.guessFileName(url, cd, mime));
-                ((DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE)).enqueue(req);
-                Toast.makeText(this, "Downloading…", Toast.LENGTH_SHORT).show();
-            } catch (Exception e) { Toast.makeText(this, "Download failed", Toast.LENGTH_SHORT).show(); }
-        });
+        if (b != null) web.restoreState(b); else web.loadUrl(HOME);
     }
+
+    private static WebResourceResponse blocked() {
+        return new WebResourceResponse("text/plain", "utf-8", 403, "Blocked", new HashMap<>(), new ByteArrayInputStream(new byte[0]));
+    }
+
+    private static String mime(String path) {
+        if (path.endsWith(".html")) return "text/html";
+        if (path.endsWith(".js")) return "text/javascript";
+        if (path.endsWith(".css")) return "text/css";
+        if (path.endsWith(".wasm")) return "application/wasm";
+        if (path.endsWith(".png")) return "image/png";
+        if (path.endsWith(".svg")) return "image/svg+xml";
+        return "application/octet-stream";
+    }
+
+    /** Lets the web app save exports and backups into the phone's Downloads folder. */
+    private class Bridge {
+        @JavascriptInterface
+        public String saveFile(String name, String mime, String base64) {
+            try {
+                byte[] data = Base64.decode(base64, Base64.DEFAULT);
+                ContentValues cv = new ContentValues();
+                cv.put(MediaStore.Downloads.DISPLAY_NAME, name.replaceAll("[^A-Za-z0-9._-]", "_"));
+                cv.put(MediaStore.Downloads.MIME_TYPE, mime);
+                Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
+                if (uri == null) return "error:Could not save the file.";
+                try (OutputStream out = getContentResolver().openOutputStream(uri)) { out.write(data); }
+                return "Downloads";
+            } catch (Exception e) {
+                return "error:Could not save the file (" + e.getMessage() + ").";
+            }
+        }
+    }
+
+    @Override protected void onSaveInstanceState(Bundle out) { super.onSaveInstanceState(out); web.saveState(out); }
 
     @Override protected void onActivityResult(int req, int res, Intent data) {
         if (req == FILE_CHOOSER && filePathCallback != null) {
@@ -183,8 +153,6 @@ public class MainActivity extends Activity {
     }
 
     @Override public void onBackPressed() {
-        if (panel.getVisibility() == View.VISIBLE && server != null && input.getVisibility() == View.VISIBLE) { panel.setVisibility(View.GONE); web.setVisibility(View.VISIBLE); }
-        else if (panel.getVisibility() != View.VISIBLE && web.canGoBack()) web.goBack();
-        else super.onBackPressed();
+        if (web.canGoBack()) web.goBack(); else super.onBackPressed();
     }
 }

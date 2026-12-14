@@ -10,7 +10,17 @@ const app = () => $('#app');
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const safeUrl = (u) => (/^https?:\/\//i.test(u || '') ? u : '');
 
+// In the Android app, LocalHub (mobile/main.js) answers these calls on the phone itself.
+const LOCAL = !!window.LocalHub;
+
 async function api(method, url, body) {
+  if (LOCAL) {
+    await window.LocalHub.ready;
+    const r = await window.LocalHub.handle(method, url, body === undefined ? undefined : JSON.parse(JSON.stringify(body)));
+    if (r.status === 401 && !['/api/login', '/api/password'].includes(url)) { S.user = null; boot(); throw new Error('Please sign in.'); }
+    if (r.status >= 400) throw new Error(r.data?.error || `Request failed (${r.status})`);
+    return r.data;
+  }
   const res = await fetch(url, {
     method,
     headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'fetch' },
@@ -98,15 +108,17 @@ function renderSetup() {
   <div class="auth card">
     <div class="brand"><span class="rings"></span>Name Change Hub</div>
     <h1>Welcome — let's get set up</h1>
-    <p class="muted">Create the first login. You can add your spouse as a second user afterwards in Settings.</p>
+    ${LOCAL ? `<p class="muted">Everything stays on this phone, encrypted with the password you choose. Nothing is uploaded anywhere.</p>
+    <div class="note small">If you forget the password the data can't be recovered. Make a backup now and then (Settings → Data).</div>`
+    : '<p class="muted">Create the first login. You can add your spouse as a second user afterwards in Settings.</p>'}
     <div id="err"></div>
     <form id="setup-form" class="stack" autocomplete="on">
       <div class="inline-fields">
         <div><label for="s-name">Your first name</label><input id="s-name" name="name" required autocomplete="given-name"></div>
         <div><label for="s-country">Where are you?</label><select id="s-country" name="country"><option value="UK">United Kingdom</option><option value="US">United States</option></select></div>
       </div>
-      <div><label for="s-email">Email (your login)</label><input id="s-email" name="email" type="email" required autocomplete="email"></div>
-      <div><label for="s-pw">Password</label><input id="s-pw" name="password" type="password" minlength="10" required autocomplete="new-password"><div class="hint">At least 10 characters.</div></div>
+      ${LOCAL ? '' : '<div><label for="s-email">Email (your login)</label><input id="s-email" name="email" type="email" required autocomplete="email"></div>'}
+      <div><label for="s-pw">Password</label><input id="s-pw" name="password" type="password" minlength="${LOCAL ? window.LocalHub.minPassword : 10}" required autocomplete="new-password"><div class="hint">At least ${LOCAL ? window.LocalHub.minPassword : 10} characters.</div></div>
       <h3>The name change</h3>
       <div class="inline-fields">
         <div><label for="s-old">Previous full name</label><input id="s-old" name="oldName" placeholder="e.g. Emma Jane Smith"></div>
@@ -131,17 +143,19 @@ function renderLogin() {
   app().innerHTML = `
   <div class="auth card">
     <div class="brand"><span class="rings"></span>Name Change Hub</div>
-    <h1>Sign in</h1>
+    <h1>${LOCAL ? 'Unlock' : 'Sign in'}</h1>
     <div id="err"></div>
     <form id="login-form" class="stack">
-      <div><label for="l-email">Email</label><input id="l-email" name="email" type="email" required autocomplete="username"></div>
+      ${LOCAL ? '' : '<div><label for="l-email">Email</label><input id="l-email" name="email" type="email" required autocomplete="username"></div>'}
       <div><label for="l-pw">Password</label><input id="l-pw" name="password" type="password" required autocomplete="current-password"></div>
-      <button class="primary" type="submit">Sign in</button>
+      <button class="primary" type="submit">${LOCAL ? 'Unlock' : 'Sign in'}</button>
     </form>
+    ${LOCAL ? '<p class="small muted">Forgot it? The data can only be opened with the password. You can restore a backup or start again from the app settings.</p><button class="small ghost danger" data-action="erase">Start again (deletes everything)</button>' : ''}
   </div>`;
   $('#login-form').addEventListener('submit', async (e) => {
     e.preventDefault();
-    try { await api('POST', '/api/login', formData(e.target)); boot(); } catch (err) { $('#err').innerHTML = `<div class="error">${esc(err.message)}</div>`; }
+    const btn = e.target.querySelector('button[type=submit]'); btn.disabled = true;
+    try { await api('POST', '/api/login', formData(e.target)); boot(); } catch (err) { $('#err').innerHTML = `<div class="error">${esc(err.message)}</div>`; btn.disabled = false; }
   });
 }
 
@@ -469,7 +483,7 @@ async function renderDiscover() {
 
     <section class="card">
       <h2>🏦 Upload a bank statement</h2>
-      <p class="small muted">Export 6–12 months of transactions as <strong>CSV</strong> from your banking app or website (works with any bank, for each account or card). Direct debits, standing orders and subscriptions are matched to organisations. The file is analysed and discarded — not stored.</p>
+      <p class="small muted">Export 6–12 months of transactions as <strong>CSV</strong> from your banking app or website (works with any bank, for each account or card). Direct debits, standing orders and subscriptions are matched to organisations. ${LOCAL ? 'The file is read on this phone and never uploaded.' : 'The file is analysed and discarded — not stored.'}</p>
       <details class="small"><summary>How to export from common UK banks</summary>
         <ul class="small">
           <li><strong>Monzo</strong>: in the app, tap your account, then <em>Statements</em> (or search transactions), choose a date range and pick <em>CSV</em>. Export each joint or personal account separately.</li>
@@ -484,14 +498,14 @@ async function renderDiscover() {
       <div id="csv-status"></div>
     </section>
 
-    <section class="card">
+    ${LOCAL ? '' : `<section class="card">
       <h2>🔗 Connect a bank (Open Banking)</h2>
       ${st.plaid ? `<p class="small muted">Securely link a bank through Plaid (read-only). The bank itself and your recurring payments are added as suggestions.${st.plaidEnv === 'sandbox' ? ' <strong>Sandbox mode</strong>: test data only.' : ''}</p>
         <div class="row"><button class="primary" data-action="plaid-link">Connect a bank</button>${items.length ? '<button data-action="plaid-sync">Refresh</button>' : ''}</div>
         <ul class="small">${items.map((i) => `<li>${esc(i.institution || 'Linked bank')} ${i.lastSync ? `· synced ${fmtDate(i.lastSync)}` : ''} <button class="small ghost" data-action="plaid-remove" data-id="${esc(i.item_id)}">Unlink</button></li>`).join('')}</ul>`
         : `<p class="small muted">Not switched on. To link banks directly, add Plaid API keys to the server (see README). Until then, the CSV upload gets you the same result.</p>`}
       <div id="plaid-status"></div>
-    </section>
+    </section>`}
   </div>
 
   <section class="card">
@@ -619,7 +633,7 @@ async function plaidLink() {
 // ---------- settings ----------
 async function renderSettings() {
   S.settings = await api('GET', '/api/settings');
-  const users = await api('GET', '/api/users');
+  const users = LOCAL ? [] : await api('GET', '/api/users');
   const st = S.settings, p = st.profile, r = st.reminders;
   app().innerHTML = `
   <h1>Settings</h1>
@@ -646,18 +660,18 @@ async function renderSettings() {
       <form class="card" id="auto-form">
         <h2>Reminders & automation</h2>
         <div class="field"><label for="r-days">Default follow-up after submitting</label><select id="r-days" name="followUpDays">${[7, 10, 14, 21, 28].map((d) => `<option value="${d}" ${Number(st.followUpDays) === d ? 'selected' : ''}>${d} days</option>`).join('')}</select></div>
-        <div class="field"><label for="r-digest">Email digest to all users</label><select id="r-digest" name="digest" ${st.smtp ? '' : 'disabled'}>
+        ${LOCAL ? '' : `<div class="field"><label for="r-digest">Email digest to all users</label><select id="r-digest" name="digest" ${st.smtp ? '' : 'disabled'}>
           ${[['off', 'Off'], ['weekly', 'Weekly (Mondays)'], ['daily', 'Daily']].map(([v, l]) => `<option value="${v}" ${r.digest === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
           ${st.smtp ? '' : '<div class="hint">Email sending isn\'t configured on the server (SMTP settings in README).</div>'}</div>
         <label class="check"><input type="checkbox" name="autoRescan" ${r.autoRescan ? 'checked' : ''}> Weekly automatic re-scan of saved mailbox & linked banks</label>
         <label class="check"><input type="checkbox" name="aiEnabled" ${st.aiEnabled ? 'checked' : ''} ${st.aiAvailable ? '' : 'disabled'}> Use AI (Claude) to classify unknown senders/payees and draft letters</label>
-        <div class="hint">${st.aiAvailable ? 'Sends sender domains, subject lines or payee names (never passwords or message bodies) to Anthropic\'s API.' : 'Not available: no ANTHROPIC_API_KEY on the server.'}</div>
+        <div class="hint">${st.aiAvailable ? 'Sends sender domains, subject lines or payee names (never passwords or message bodies) to Anthropic\'s API.' : 'Not available: no ANTHROPIC_API_KEY on the server.'}</div>`}
         <div class="row"><button class="primary" type="submit">Save</button>
           ${st.smtp ? '<button type="button" data-action="send-digest">Send digest now</button>' : ''}
           <a class="btn" href="/api/calendar.ics">Calendar (.ics)</a></div>
       </form>
 
-      <div class="card">
+      ${LOCAL ? '' : `<div class="card">
         <h2>People</h2>
         <ul>${users.map((u) => `<li>${esc(u.name)} — ${esc(u.email)} ${u.id === S.user.id ? '<span class="muted small">(you)</span>' : `<button class="small ghost danger" data-action="remove-user" data-id="${u.id}">Remove</button>`}</li>`).join('')}</ul>
         <form id="user-form" class="stack">
@@ -666,18 +680,27 @@ async function renderSettings() {
           <input name="password" type="password" placeholder="Temporary password (10+ chars)" minlength="10" required aria-label="Password" autocomplete="new-password">
           <button type="submit">Add person</button>
         </form>
-      </div>
+      </div>`}
 
       <form class="card" id="pw-form">
         <h2>Change password</h2>
         <div class="field"><input name="current" type="password" placeholder="Current password" required aria-label="Current password" autocomplete="current-password"></div>
-        <div class="field"><input name="next" type="password" placeholder="New password (10+ chars)" minlength="10" required aria-label="New password" autocomplete="new-password"></div>
+        <div class="field"><input name="next" type="password" placeholder="New password (${LOCAL ? window.LocalHub.minPassword : 10}+ chars)" minlength="${LOCAL ? window.LocalHub.minPassword : 10}" required aria-label="New password" autocomplete="new-password"></div>
         <button type="submit">Update password</button>
       </form>
 
       <div class="card">
         <h2>Data</h2>
-        <div class="row"><a class="btn small" href="/api/export.csv">Export checklist (CSV)</a><button class="small" data-action="restore-defaults">Restore deleted standard items</button><button class="small ghost" data-action="logout">Sign out</button></div>
+        ${LOCAL ? `<p class="small muted">Stored only on this phone, encrypted with your password. Uninstalling the app or losing the phone loses it, so save a backup now and then (e.g. to Google Drive). Backups stay encrypted with your password.</p>
+        <div class="row"><button class="small primary" data-action="backup">Save backup</button><a class="btn small" href="/api/export.csv">Export checklist (CSV)</a><button class="small" data-action="restore-defaults">Restore deleted standard items</button></div>
+        <form id="restore-form" class="stack">
+          <h3>Restore a backup</h3>
+          <input type="file" name="file" accept=".nchub,application/octet-stream,application/json,*/*" required aria-label="Backup file">
+          <input type="password" name="password" placeholder="Password used when the backup was made" required aria-label="Backup password" autocomplete="off">
+          <button class="small" type="submit">Restore (replaces what's on this phone)</button>
+        </form>
+        <div class="row"><button class="small ghost" data-action="logout">Lock now</button><button class="small ghost danger" data-action="erase">Delete everything from this phone</button></div>`
+        : `<div class="row"><a class="btn small" href="/api/export.csv">Export checklist (CSV)</a><button class="small" data-action="restore-defaults">Restore deleted standard items</button><button class="small ghost" data-action="logout">Sign out</button></div>`}
       </div>
     </div>
   </div>`;
@@ -692,13 +715,22 @@ async function renderSettings() {
     e.preventDefault();
     const f = formData(e.target);
     try {
-      await api('PUT', '/api/settings', { followUpDays: f.followUpDays, reminders: { digest: f.digest || 'off', autoRescan: f.autoRescan }, aiEnabled: f.aiEnabled });
+      await api('PUT', '/api/settings', LOCAL ? { followUpDays: f.followUpDays } : { followUpDays: f.followUpDays, reminders: { digest: f.digest || 'off', autoRescan: f.autoRescan }, aiEnabled: f.aiEnabled });
       toast('Saved'); S.settings = await api('GET', '/api/settings');
     } catch (err) { toast(err.message, true); }
   });
-  $('#user-form').addEventListener('submit', async (e) => {
+  $('#user-form')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     try { await api('POST', '/api/users', formData(e.target)); toast('Person added — share the password with them privately'); renderSettings(); } catch (err) { toast(err.message, true); }
+  });
+  $('#restore-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = e.target;
+    if (!confirm('Replace everything on this phone with the backup?')) return;
+    try {
+      await window.LocalHub.restore(await f.file.files[0].text(), f.password.value);
+      toast('Backup restored'); location.hash = '#overview'; boot();
+    } catch (err) { toast(err.message, true); }
   });
   $('#pw-form').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -707,6 +739,16 @@ async function renderSettings() {
 }
 
 // ---------- delegated actions ----------
+// On the phone, export links are produced locally and saved to Downloads.
+document.addEventListener('click', async (e) => {
+  const a = LOCAL && e.target.closest('a[href^="/api/"]');
+  if (!a) return;
+  e.preventDefault();
+  const kind = a.getAttribute('href').endsWith('.ics') ? 'ics' : 'csv';
+  try { const where = await window.LocalHub.download(kind); toast(`Saved to ${where || 'Downloads'}`); } catch (err) { toast(err.message, true); }
+});
+window.addEventListener('hub-locked', () => { S.user = null; boot(); });
+
 document.addEventListener('click', async (e) => {
   const el = e.target.closest('[data-action]');
   if (!el) return;
@@ -773,6 +815,12 @@ document.addEventListener('click', async (e) => {
       case 'send-digest': await api('POST', '/api/digest/send'); return toast('Digest sent');
       case 'restore-defaults': await api('POST', '/api/tasks/restore-defaults'); await refresh(); return toast('Standard items restored');
       case 'logout': await api('POST', '/api/logout'); S.user = null; location.hash = ''; return boot();
+      case 'backup': { const where = await window.LocalHub.download('backup'); return toast(`Backup saved to ${where || 'Downloads'}`); }
+      case 'erase': {
+        if (!confirm('Delete ALL name change data from this phone? This cannot be undone (unless you have a backup).')) return;
+        if (prompt('Type DELETE to confirm') !== 'DELETE') return toast('Cancelled');
+        await window.LocalHub.erase(); S.user = null; location.hash = ''; return boot();
+      }
       default:
     }
   } catch (err) { toast(err.message, true); }

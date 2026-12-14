@@ -1,21 +1,24 @@
-# Android app (sideload)
+# Android app: everything on the phone
 
-A small native shell around the website, so it installs as a normal app with its own icon and runs full-screen. It has no data of its own: everything stays on your server. On first launch it asks for the server address (e.g. `https://namehub.tail1234.ts.net`).
+The whole Name Change Hub runs inside the app: checklist, links, letters, bank-statement analysis and the database. Nothing is stored on a server or sent anywhere.
 
-It handles: staying logged in, uploading bank CSVs, downloading the calendar/CSV export, opening organisations' websites in the phone's browser, and a "can't reach the server" screen with retry / change address. Needs Android 10 or newer.
+- **Private by design:** the database is encrypted with her password (PBKDF2 → AES-256-GCM) and kept in the app's private storage. The app blocks every network request except its own bundled files. Links to banks, GOV.UK etc. open in the phone's browser. Android cloud backup is switched off for this app, and screenshots / the recent-apps preview are blocked.
+- **Sign in:** on first launch she chooses a password (8+ characters). The app asks for it again after a restart or 15 minutes in the background.
+- **Forgotten password = data can't be opened.** There is no reset. She can make an encrypted **backup** in Settings → Data (saved to Downloads; copy it to Google Drive or email it to herself) and restore it on a new phone with the same password.
+- **Not in the phone app:** email scanning, Open Banking (Plaid), emailed digests and AI features. Those need a server. Bank CSV upload, the common list, letters, follow-up dates and the calendar export all work.
+
+Needs Android 10 or newer.
 
 ## Get the APK
 - **From GitHub:** repo → **Actions → Build Android APK → Run workflow**, then download `name-change-hub-apk` from the finished run.
-- **Build it yourself:** needs JDK 17+ and the Android SDK (platform 34). `cd android && gradle assembleRelease` → `app/build/outputs/apk/release/app-release.apk`.
+- **Build it yourself:** Node 22, JDK 17+ and the Android SDK (platform 34): `npm ci && npm run build:android` → `android/app/build/outputs/apk/release/app-release.apk`.
 
 ## Install
-1. Copy the APK to the phone (or open the link on the phone).
-2. Open it. Android asks to allow installs from that source (your browser or Files app): allow it.
-3. Install, open **Name Change Hub**, enter the server address. If the server is on Tailscale, have the Tailscale app connected first.
+1. Copy the APK to her phone (e.g. email it, or Google Drive) and tap it.
+2. Android asks to allow installs from that app (Files, Gmail, Drive…): allow it, then install.
+3. Open **Name Change Hub**, choose a password and fill in the details.
 
-To change the address later: Settings → Apps → Name Change Hub → Storage → Clear data.
+**Updates:** install the new APK over the top. Data is kept as long as it's signed with the same key. The build uses a standard debug key, so builds from different computers have different keys. If Android refuses the update, make a backup first, uninstall, install the new one and restore the backup.
 
-The APK is signed with a standard debug key. That is fine for personal sideloading, but a later update must be built with the same key to install over the top. Otherwise uninstall first (nothing is lost: the data is on the server).
-
-## No APK needed?
-The website is also an installable web app. In Chrome on Android choose **⋮ → Install app** (needs the `https://` address).
+## How it's built
+`mobile/build.mjs` bundles the same code the server uses (`src/tasks.js`, `src/catalog.js`, `src/discovery/bank.js`, …) with `mobile/main.js`, which answers the app's `/api/*` calls locally using SQLite compiled to WebAssembly (sql.js). The result goes into `android/app/src/main/assets/www`, which the app serves to its WebView from a private in-app address.
