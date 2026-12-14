@@ -777,3 +777,5 @@ document.addEventListener('click', async (e) => {
     }
   } catch (err) { toast(err.message, true); }
 });
+
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('/sw.js').catch(() => {});
