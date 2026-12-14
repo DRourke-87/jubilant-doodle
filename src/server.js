@@ -342,4 +342,4 @@ app.get('*', (req, res) => res.sendFile(path.join(ROOT, 'public/index.html')));
 if (userCount() > 0) refreshTemplateText(getSetting('country', 'UK'));
 setInterval(pruneSessions, 6 * 3600e3).unref();
 startScheduler(BASE_URL);
-app.listen(PORT, () => console.log(`Name Change Hub running on ${BASE_URL} (port ${PORT})`));
+app.listen(PORT, process.env.HOST || '0.0.0.0', () => console.log(`Name Change Hub running on ${BASE_URL} (port ${PORT})`));

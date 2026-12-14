@@ -1,0 +1,21 @@
+[Unit]
+Description=Name Change Hub
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=namechange
+WorkingDirectory=/opt/name-change-hub
+EnvironmentFile=/etc/name-change-hub.env
+ExecStart=/opt/node22/bin/node src/server.js
+Restart=always
+RestartSec=5
+# Hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/name-change-hub
+
+[Install]
+WantedBy=multi-user.target
