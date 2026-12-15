@@ -1,7 +1,10 @@
 <resources>
+    <!-- Android 15+ draws apps edge-to-edge; MainActivity pads the page so nothing sits under the bars. -->
     <style name="AppTheme" parent="android:Theme.Material.Light.NoActionBar">
-        <item name="android:statusBarColor">#7a3e5f</item>
-        <item name="android:navigationBarColor">#faf7f5</item>
         <item name="android:windowBackground">#faf7f5</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
 </resources>

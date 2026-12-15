@@ -1,10 +1,10 @@
-name: Build Android APK
+name: Build Android app
 on:
   workflow_dispatch:
   push:
-    paths: ['android/**', 'mobile/**', 'public/**', 'src/**']
+    paths: ['android/**', 'mobile/**', 'public/**', 'src/**', '.github/workflows/android.yml']
 jobs:
-  apk:
+  build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -15,10 +15,29 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
-        with: { gradle-version: '8.7' }
-      - name: Build
+        with: { gradle-version: '8.14.3' }
+      - name: Unpack the Play upload key
+        env:
+          UPLOAD_KEYSTORE_BASE64: ${{ secrets.UPLOAD_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$UPLOAD_KEYSTORE_BASE64" ]; then
+            echo "$UPLOAD_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.p12"
+            echo "UPLOAD_KEYSTORE=$RUNNER_TEMP/upload.p12" >> "$GITHUB_ENV"
+          else
+            echo "::warning::No UPLOAD_KEYSTORE_BASE64 secret: building with a throwaway debug key. Google Play will reject this AAB."
+          fi
+      - name: Build APK and AAB
         working-directory: android
-        run: gradle --no-daemon assembleRelease
+        env:
+          UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.UPLOAD_KEYSTORE_PASSWORD }}
+          UPLOAD_KEY_ALIAS: ${{ secrets.UPLOAD_KEY_ALIAS }}
+          UPLOAD_KEY_PASSWORD: ${{ secrets.UPLOAD_KEY_PASSWORD }}
+          VERSION_CODE: ${{ github.run_number }}0
+        run: gradle --no-daemon assembleRelease bundleRelease
+      - uses: actions/upload-artifact@v4
+        with:
+          name: name-change-hub-aab-play-store
+          path: android/app/build/outputs/bundle/release/app-release.aab
       - uses: actions/upload-artifact@v4
         with:
           name: name-change-hub-apk

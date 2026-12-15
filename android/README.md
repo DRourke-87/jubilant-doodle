@@ -7,11 +7,32 @@ The whole Name Change Hub runs inside the app: checklist, links, letters, bank-s
 - **Forgotten password = data can't be opened.** There is no reset. She can make an encrypted **backup** in Settings → Data (saved to Downloads; copy it to Google Drive or email it to herself) and restore it on a new phone with the same password.
 - **Not in the phone app:** email scanning, Open Banking (Plaid), emailed digests and AI features. Those need a server. Bank CSV upload, the common list, letters, follow-up dates and the calendar export all work.
 
-Needs Android 10 or newer.
+Needs Android 10 or newer. Targets Android 16 (API 36), as Google Play requires.
 
 ## Get the APK
 - **From GitHub:** repo → **Actions → Build Android APK → Run workflow**, then download `name-change-hub-apk` from the finished run.
 - **Build it yourself:** Node 22, JDK 17+ and the Android SDK (platform 34): `npm ci && npm run build:android` → `android/app/build/outputs/apk/release/app-release.apk`.
+
+## Google Play (internal testing)
+
+Play needs an **AAB** signed with your **upload key**, and every upload needs a higher version number.
+
+**One-off: give GitHub the upload key.** In the repo go to **Settings → Secrets and variables → Actions → New repository secret** and add:
+
+| Name | Value |
+|---|---|
+| `UPLOAD_KEYSTORE_BASE64` | the keystore file as base64: `base64 -w0 upload-keystore.p12` (macOS: `base64 -i upload-keystore.p12`) |
+| `UPLOAD_KEYSTORE_PASSWORD` | the password |
+| `UPLOAD_KEY_PASSWORD` | the same password |
+| `UPLOAD_KEY_ALIAS` | `upload` |
+
+After that, each run of **Actions → Build Android app** produces `name-change-hub-aab-play-store` (the AAB to upload) and an APK, signed with the upload key. The version code is the run number × 10. Without the secrets the build still runs but Play will reject the AAB.
+
+**In Play Console:** create the app, then **Test and release → Testing → Internal testing → Create new release**. Accept **Play App Signing** (Google keeps the app signing key; yours is only the upload key), upload the AAB, add testers' Google accounts, and share the opt-in link. Play Console lists anything else it needs (store listing, Data safety, content rating, privacy policy). For Data safety: the app collects and shares no data; everything stays on the device.
+
+Keep the keystore file and password safe. If the upload key is lost or leaked, Play Console can reset it (**Setup → App signing**).
+
+Apps installed from Play are signed by Google, so they can't update a sideloaded copy (or the other way round). To switch, save a backup in the app, uninstall, install from Play, then restore the backup.
 
 ## Install
 1. Copy the APK to her phone (e.g. email it, or Google Drive) and tap it.

@@ -6,10 +6,13 @@ import android.content.ClipData;
 import android.content.ContentValues;
 import android.content.Intent;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.provider.MediaStore;
 import android.util.Base64;
+import android.view.WindowInsets;
 import android.view.WindowManager;
+import android.window.OnBackInvokedDispatcher;
 import android.webkit.JavascriptInterface;
 import android.webkit.JsPromptResult;
 import android.webkit.JsResult;
@@ -49,6 +52,22 @@ public class MainActivity extends Activity {
         getWindow().setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE);
         web = new WebView(this);
         setContentView(web);
+        // Edge-to-edge (required when targeting Android 15+): keep the page clear of the status bar,
+        // navigation bar, display cut-outs and the on-screen keyboard.
+        if (Build.VERSION.SDK_INT >= 30) {
+            web.setOnApplyWindowInsetsListener((v, insets) -> {
+                int types = WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime();
+                android.graphics.Insets i = insets.getInsets(types);
+                v.setPadding(i.left, i.top, i.right, i.bottom);
+                return WindowInsets.CONSUMED;
+            });
+        }
+        // Back gesture: go back within the app first (Android 13+ uses this instead of onBackPressed).
+        if (Build.VERSION.SDK_INT >= 33) {
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, () -> {
+                if (web.canGoBack()) web.goBack(); else moveTaskToBack(true);
+            });
+        }
 
         WebSettings ws = web.getSettings();
         ws.setJavaScriptEnabled(true);
@@ -167,6 +186,9 @@ public class MainActivity extends Activity {
         } else super.onActivityResult(req, res, data);
     }
 
+    // Only used on Android 10-12; newer versions use the OnBackInvokedCallback registered in onCreate.
+    @SuppressWarnings("deprecation")
+    @android.annotation.SuppressLint("GestureBackNavigation")
     @Override public void onBackPressed() {
         if (web.canGoBack()) web.goBack(); else super.onBackPressed();
     }
