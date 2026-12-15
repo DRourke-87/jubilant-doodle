@@ -2,6 +2,7 @@ package app.namechange.hub;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.ClipData;
 import android.content.ContentValues;
 import android.content.Intent;
 import android.net.Uri;
@@ -81,7 +82,13 @@ public class MainActivity extends Activity {
             @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
                 if (filePathCallback != null) filePathCallback.onReceiveValue(null);
                 filePathCallback = cb;
-                try { startActivityForResult(p.createIntent(), FILE_CHOOSER); }
+                // Don't filter by type: phones label CSV files inconsistently (text/csv, text/comma-separated-values,
+                // application/vnd.ms-excel, text/plain...), so a strict filter greys out real statements.
+                Intent i = new Intent(Intent.ACTION_GET_CONTENT);
+                i.addCategory(Intent.CATEGORY_OPENABLE);
+                i.setType("*/*");
+                if (p.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE) i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                try { startActivityForResult(i, FILE_CHOOSER); }
                 catch (Exception e) { filePathCallback = null; return false; }
                 return true;
             }
@@ -147,7 +154,15 @@ public class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int req, int res, Intent data) {
         if (req == FILE_CHOOSER && filePathCallback != null) {
-            filePathCallback.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(res, data));
+            Uri[] picked = null;
+            if (res == RESULT_OK && data != null) {
+                ClipData clip = data.getClipData(); // several files chosen
+                if (clip != null && clip.getItemCount() > 0) {
+                    picked = new Uri[clip.getItemCount()];
+                    for (int n = 0; n < picked.length; n++) picked[n] = clip.getItemAt(n).getUri();
+                } else if (data.getData() != null) picked = new Uri[] { data.getData() };
+            }
+            filePathCallback.onReceiveValue(picked);
             filePathCallback = null;
         } else super.onActivityResult(req, res, data);
     }

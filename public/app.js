@@ -492,7 +492,7 @@ async function renderDiscover() {
         </ul>
       </details>
       <form id="csv-form" class="stack">
-        <input type="file" id="csv-file" accept=".csv,text/csv" multiple aria-label="CSV statements">
+        <input type="file" id="csv-file" accept=".csv,text/csv,text/comma-separated-values,application/vnd.ms-excel,text/plain" multiple aria-label="CSV statements">
         <button class="primary" type="submit">Analyse statements</button>
       </form>
       <div id="csv-status"></div>
