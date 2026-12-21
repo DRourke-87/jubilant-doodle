@@ -127,7 +127,29 @@ function renderSetup() {
       <div><label for="s-date">Date of marriage</label><input id="s-date" name="marriageDate" type="date"></div>
       <button class="primary" type="submit">Create my checklist</button>
     </form>
+    ${LOCAL ? `<details class="restore-first"><summary>Moving from another phone or reinstalling? Restore a backup</summary>
+      <form id="first-restore-form" class="stack">
+        <p class="small muted">Choose the backup file you saved (it's usually in Downloads or Google Drive) and enter the password you used when you made it.</p>
+        <input type="file" name="file" required aria-label="Backup file">
+        <input type="password" name="password" placeholder="Password used for the backup" required aria-label="Backup password" autocomplete="current-password">
+        <button type="submit">Restore backup</button>
+      </form>
+    </details>` : ''}
   </div>`;
+  $('#first-restore-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = e.target, btn = f.querySelector('button'); btn.disabled = true;
+    try {
+      if (!f.file.files[0]) throw new Error('Choose the backup file first.');
+      await window.LocalHub.restore(await f.file.files[0].text(), f.password.value);
+      const pw = f.password.value;
+      toast('Backup restored');
+      if (bio().enrolled && confirm('Unlock with your fingerprint or face next time? (Your password still works too.)')) {
+        await window.LocalHub.biometric.enable(pw).catch((err) => { if (!err.cancelled) toast(err.message, true); });
+      }
+      location.hash = '#overview'; boot();
+    } catch (err) { $('#err').innerHTML = `<div class="error">${esc(err.message)}</div>`; btn.disabled = false; }
+  });
   $('#setup-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const f = formData(e.target);

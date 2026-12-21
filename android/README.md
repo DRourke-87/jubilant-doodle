@@ -40,7 +40,7 @@ Apps installed from Play are signed by Google, so they can't update a sideloaded
 2. Android asks to allow installs from that app (Files, Gmail, Drive…): allow it, then install.
 3. Open **Name Change Hub**, choose a password and fill in the details.
 
-**Updates:** install the new APK over the top. Data is kept as long as it's signed with the same key. The build uses a standard debug key, so builds from different computers have different keys. If Android refuses the update, make a backup first, uninstall, install the new one and restore the backup.
+**Updates:** install the new APK over the top; data is kept. Android only allows this when the new APK is signed with the same key as the installed one. Builds signed with the upload key (local builds with the key, or GitHub once the secrets are set) all match each other. They don't match the early debug-signed APKs, GitHub builds made without the secrets, or the Play Store version, which Google signs. If Android says the app can't be updated: open the old app → Settings → **Save backup**, uninstall it, install the new APK, then on the first screen tap **Restore a backup**.
 
 ## How it's built
 `mobile/build.mjs` bundles the same code the server uses (`src/tasks.js`, `src/catalog.js`, `src/discovery/bank.js`, …) with `mobile/main.js`, which answers the app's `/api/*` calls locally using SQLite compiled to WebAssembly (sql.js). The result goes into `android/app/src/main/assets/www`, which the app serves to its WebView from a private in-app address.

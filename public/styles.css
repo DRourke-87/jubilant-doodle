@@ -173,3 +173,7 @@ fieldset.cl-group legend { padding: 0 .3rem; }
 
 /* Fingerprint / face unlock button on the phone app's unlock screen */
 .bio-btn { width: 100%; margin-top: .75rem; }
+
+.restore-first { margin-top: 1.25rem; }
+.restore-first summary { cursor: pointer; font-weight: 600; }
+.restore-first form { margin-top: .75rem; }
