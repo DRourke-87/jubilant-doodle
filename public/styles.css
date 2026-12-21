@@ -170,3 +170,6 @@ fieldset.cl-group { margin: .75rem 0 0; }
 fieldset.cl-group legend { padding: 0 .3rem; }
 .cl-item { padding: .3rem 0; }
 .sticky-foot { position: sticky; bottom: -3rem; background: var(--bg); padding: .75rem 0; }
+
+/* Fingerprint / face unlock button on the phone app's unlock screen */
+.bio-btn { width: 100%; margin-top: .75rem; }

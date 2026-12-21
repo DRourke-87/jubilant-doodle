@@ -133,13 +133,27 @@ function renderSetup() {
     const f = formData(e.target);
     try {
       await api('POST', '/api/setup', { name: f.name, email: f.email, password: f.password, country: f.country, profile: { oldName: f.oldName, newName: f.newName, marriageDate: f.marriageDate } });
+      if (bio().enrolled && confirm('Unlock with your fingerprint or face next time? (Your password still works too.)')) {
+        await window.LocalHub.biometric.enable(f.password).then(() => toast('Fingerprint / face unlock is on')).catch((err) => { if (!err.cancelled) toast(err.message, true); });
+      }
       location.hash = '#overview';
       boot();
     } catch (err) { $('#err').innerHTML = `<div class="error">${esc(err.message)}</div>`; }
   });
 }
 
+// Fingerprint / face unlock (phone app only). The prompt opens by itself unless she just dismissed it.
+const bio = () => (LOCAL && window.LocalHub.biometric ? window.LocalHub.biometric.status() : { available: false, enrolled: false, enabled: false });
+async function bioUnlock() {
+  try { await window.LocalHub.biometric.unlock(); S.bioDeclined = false; boot(); } catch (err) {
+    S.bioDeclined = true;
+    if (!err.cancelled) $('#err').innerHTML = `<div class="error">${esc(err.message)}</div>`;
+    if (!bio().enabled) $('[data-action=bio-unlock]')?.remove();
+  }
+}
+
 function renderLogin() {
+  const bioOn = bio().enabled;
   app().innerHTML = `
   <div class="auth card">
     <div class="brand"><span class="rings"></span>Name Change Hub</div>
@@ -150,6 +164,7 @@ function renderLogin() {
       <div><label for="l-pw">Password</label><input id="l-pw" name="password" type="password" required autocomplete="current-password"></div>
       <button class="primary" type="submit">${LOCAL ? 'Unlock' : 'Sign in'}</button>
     </form>
+    ${bioOn ? '<button class="bio-btn" type="button" data-action="bio-unlock">Unlock with fingerprint / face</button>' : ''}
     ${LOCAL ? '<p class="small muted">Forgot it? The data can only be opened with the password. You can restore a backup or start again from the app settings.</p><button class="small ghost danger" data-action="erase">Start again (deletes everything)</button>' : ''}
   </div>`;
   $('#login-form').addEventListener('submit', async (e) => {
@@ -157,6 +172,7 @@ function renderLogin() {
     const btn = e.target.querySelector('button[type=submit]'); btn.disabled = true;
     try { await api('POST', '/api/login', formData(e.target)); boot(); } catch (err) { $('#err').innerHTML = `<div class="error">${esc(err.message)}</div>`; btn.disabled = false; }
   });
+  if (bioOn && !S.bioDeclined) bioUnlock();
 }
 
 // ---------- shared task rendering ----------
@@ -682,6 +698,17 @@ async function renderSettings() {
         </form>
       </div>`}
 
+      ${(() => {
+        const b = bio();
+        if (!b.available) return '';
+        return `<div class="card">
+        <h2>Fingerprint / face unlock</h2>
+        ${!b.enrolled ? '<p class="small muted">Add a fingerprint or face in your phone\'s Settings → Security first, then come back here.</p>'
+          : b.enabled ? `<p class="small">On. Your password still works too.</p><button class="small" data-action="bio-off">Turn off</button>`
+          : `<p class="small muted">Unlock with your fingerprint or face instead of typing the password. Anyone whose fingerprint or face is registered on this phone could then open the app.</p>
+            <form id="bio-form" class="stack"><input name="password" type="password" placeholder="Your password" required aria-label="Password" autocomplete="current-password"><button class="small primary" type="submit">Turn on</button></form>`}
+      </div>`;
+      })()}
       <form class="card" id="pw-form">
         <h2>Change password</h2>
         <div class="field"><input name="current" type="password" placeholder="Current password" required aria-label="Current password" autocomplete="current-password"></div>
@@ -732,9 +759,18 @@ async function renderSettings() {
       toast('Backup restored'); location.hash = '#overview'; boot();
     } catch (err) { toast(err.message, true); }
   });
+  $('#bio-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try { await window.LocalHub.biometric.enable(e.target.password.value); toast('Fingerprint / face unlock is on'); renderSettings(); }
+    catch (err) { if (!err.cancelled) toast(err.message, true); }
+  });
   $('#pw-form').addEventListener('submit', async (e) => {
     e.preventDefault();
-    try { await api('POST', '/api/password', formData(e.target)); toast('Password updated'); e.target.reset(); } catch (err) { toast(err.message, true); }
+    try {
+      const r = await api('POST', '/api/password', formData(e.target));
+      if (r?.biometricOff) { toast('Password updated. Turn fingerprint unlock back on below.'); return renderSettings(); }
+      toast('Password updated'); e.target.reset();
+    } catch (err) { toast(err.message, true); }
   });
 }
 
@@ -747,7 +783,7 @@ document.addEventListener('click', async (e) => {
   const kind = a.getAttribute('href').endsWith('.ics') ? 'ics' : 'csv';
   try { const where = await window.LocalHub.download(kind); toast(`Saved to ${where || 'Downloads'}`); } catch (err) { toast(err.message, true); }
 });
-window.addEventListener('hub-locked', () => { S.user = null; boot(); });
+window.addEventListener('hub-locked', () => { S.user = null; S.bioDeclined = false; boot(); });
 
 document.addEventListener('click', async (e) => {
   const el = e.target.closest('[data-action]');
@@ -814,7 +850,9 @@ document.addEventListener('click', async (e) => {
       case 'remove-user': if (!confirm('Remove this login?')) return; await api('DELETE', `/api/users/${id}`); return renderSettings();
       case 'send-digest': await api('POST', '/api/digest/send'); return toast('Digest sent');
       case 'restore-defaults': await api('POST', '/api/tasks/restore-defaults'); await refresh(); return toast('Standard items restored');
-      case 'logout': await api('POST', '/api/logout'); S.user = null; location.hash = ''; return boot();
+      case 'logout': await api('POST', '/api/logout'); S.user = null; S.bioDeclined = true; location.hash = ''; return boot();
+      case 'bio-unlock': return bioUnlock();
+      case 'bio-off': window.LocalHub.biometric.disable(); toast('Fingerprint / face unlock is off'); return renderSettings();
       case 'backup': { const where = await window.LocalHub.download('backup'); return toast(`Backup saved to ${where || 'Downloads'}`); }
       case 'erase': {
         if (!confirm('Delete ALL name change data from this phone? This cannot be undone (unless you have a backup).')) return;

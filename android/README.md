@@ -4,6 +4,7 @@ The whole Name Change Hub runs inside the app: checklist, links, letters, bank-s
 
 - **Private by design:** the database is encrypted with her password (PBKDF2 → AES-256-GCM) and kept in the app's private storage. The app blocks every network request except its own bundled files. Links to banks, GOV.UK etc. open in the phone's browser. Android cloud backup is switched off for this app, and screenshots / the recent-apps preview are blocked.
 - **Sign in:** on first launch she chooses a password (8+ characters). The app asks for it again after a restart or 15 minutes in the background.
+- **Fingerprint / face unlock:** offered straight after setup, or in Settings. Her password is encrypted with a key in the Android Keystore that only unlocks after a strong biometric match; the password still works as a fallback. It switches itself off if she changes the password, restores a backup or adds a new fingerprint/face to the phone, and she turns it back on in Settings. Anyone whose fingerprint or face is registered on the phone could open the app.
 - **Forgotten password = data can't be opened.** There is no reset. She can make an encrypted **backup** in Settings → Data (saved to Downloads; copy it to Google Drive or email it to herself) and restore it on a new phone with the same password.
 - **Not in the phone app:** email scanning, Open Banking (Plaid), emailed digests and AI features. Those need a server. Bank CSV upload, the common list, letters, follow-up dates and the calendar export all work.
 

@@ -65,7 +65,10 @@ const routes = [
     const e = pwError(b.next); if (e) fail(400, e);
     await saving;
     await vault.rekey(b.next, exportDb());
-    return { ok: true };
+    // The fingerprint key holds the old password, so switch it off; she can turn it on again with the new one.
+    const bioWasOn = biometric.status().enabled;
+    if (bioWasOn) biometric.disable();
+    return { ok: true, biometricOff: bioWasOn };
   }],
   ['GET', '/api/users', async () => [user()]],
   ['GET', '/api/meta', async () => ({ priorities: PRIORITIES, priorityLabels: PRIORITY_LABEL, categories: CATEGORIES, statuses: STATUSES })],
@@ -171,9 +174,48 @@ async function restore(text, password) {
   closeDb();
   openDb(await SQL, bytes);
   await persist();
+  biometric.disable(); // the backup may use a different password
 }
 
-async function erase() { lockNow(); await vault.clearVault(); }
+async function erase() { lockNow(); biometric.disable(); await vault.clearVault(); }
+
+// ---------- fingerprint / face unlock (Android only; see android/.../Biometrics.java) ----------
+const bridge = () => window.AndroidBridge;
+const pending = new Map();
+let seq = 0;
+window.__hubBio = (id, ok, value) => {
+  const p = pending.get(id);
+  if (!p) return;
+  pending.delete(id);
+  if (ok) p.resolve(value);
+  else p.reject(Object.assign(new Error(value === 'cancelled' ? 'Cancelled.' : value), { cancelled: value === 'cancelled' }));
+};
+const bioCall = (method, ...args) => new Promise((resolve, reject) => {
+  const id = String(++seq);
+  pending.set(id, { resolve, reject });
+  bridge()[method](id, ...args);
+});
+const biometric = {
+  status() {
+    try { if (bridge()?.biometricStatus) return JSON.parse(bridge().biometricStatus()); } catch { /* fall through */ }
+    return { available: false, enrolled: false, enabled: false };
+  },
+  async enable(password) {
+    await vault.checkPassword(String(password || '')).catch(() => fail(400, 'Password is incorrect.'));
+    await bioCall('biometricEnable', String(password));
+  },
+  async unlock() {
+    const password = await bioCall('biometricUnlock');
+    try { await unlockWith(password); } catch (e) {
+      if (e.status === 401 && /incorrect/i.test(e.message)) {
+        biometric.disable();
+        fail(401, 'Your password has changed, so fingerprint unlock was switched off. Use your password.');
+      }
+      throw e;
+    }
+  },
+  disable() { bridge()?.biometricDisable?.(); },
+};
 
 // Lock again if the app has been in the background for a while.
 const AUTO_LOCK_MS = 15 * 60 * 1000;
@@ -183,4 +225,4 @@ document.addEventListener('visibilitychange', () => {
   if (hiddenAt && Date.now() - hiddenAt > AUTO_LOCK_MS && isOpen()) { lockNow(); window.dispatchEvent(new Event('hub-locked')); }
 });
 
-window.LocalHub = { ready: SQL.then(() => true), handle, download, restore, erase, minPassword: MIN_PW };
+window.LocalHub = { ready: SQL.then(() => true), handle, download, restore, erase, biometric, minPassword: MIN_PW };

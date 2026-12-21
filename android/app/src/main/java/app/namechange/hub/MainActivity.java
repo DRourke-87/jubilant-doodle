@@ -25,6 +25,8 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.EditText;
 
+import org.json.JSONObject;
+
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -44,6 +46,7 @@ public class MainActivity extends Activity {
     private static final int FILE_CHOOSER = 1;
     private WebView web;
     private ValueCallback<Uri[]> filePathCallback;
+    private Biometrics biometrics;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -75,6 +78,7 @@ public class MainActivity extends Activity {
         ws.setAllowFileAccess(false);
         ws.setAllowContentAccess(false);
         ws.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        biometrics = new Biometrics(this);
         web.addJavascriptInterface(new Bridge(), "AndroidBridge");
 
         web.setWebViewClient(new WebViewClient() {
@@ -150,8 +154,23 @@ public class MainActivity extends Activity {
         return "application/octet-stream";
     }
 
-    /** Lets the web app save exports and backups into the phone's Downloads folder. */
+    /** Answers a pending biometric request in the page: window.__hubBio(id, ok, value). */
+    private void reply(String id, boolean ok, String value) {
+        runOnUiThread(() -> web.evaluateJavascript("window.__hubBio && window.__hubBio(" + JSONObject.quote(id) + "," + ok + ","
+            + JSONObject.quote(value == null ? "" : value) + ")", null));
+    }
+
+    /** Lets the web app save files to Downloads and use fingerprint / face unlock. */
     private class Bridge {
+        @JavascriptInterface public String biometricStatus() { return biometrics.status(); }
+        @JavascriptInterface public void biometricDisable() { biometrics.disable(); }
+        @JavascriptInterface public void biometricEnable(String id, String password) {
+            runOnUiThread(() -> biometrics.enable(password, () -> reply(id, true, ""), e -> reply(id, false, e)));
+        }
+        @JavascriptInterface public void biometricUnlock(String id) {
+            runOnUiThread(() -> biometrics.unlock(pw -> reply(id, true, pw), e -> reply(id, false, e)));
+        }
+
         @JavascriptInterface
         public String saveFile(String name, String mime, String base64) {
             try {
