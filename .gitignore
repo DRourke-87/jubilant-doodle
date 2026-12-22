@@ -1,3 +1,6 @@
 node_modules/
 data/
 .env
+# iPhone build outputs (made by mobile/build.mjs and XcodeGen)
+ios/www/
+ios/*.xcodeproj/

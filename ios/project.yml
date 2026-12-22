@@ -1,0 +1,31 @@
+# XcodeGen spec for the iPhone app. CI (.github/workflows/ios.yml) generates NameChangeHub.xcodeproj from it.
+# On a Mac:  brew install xcodegen && node mobile/build.mjs ios/www && (cd ios && xcodegen generate)
+name: NameChangeHub
+options:
+  deploymentTarget:
+    iOS: "16.0"
+settings:
+  base:
+    MARKETING_VERSION: "2.4"
+    CURRENT_PROJECT_VERSION: "1"
+    SWIFT_VERSION: "5.0"
+targets:
+  NameChangeHub:
+    type: application
+    platform: iOS
+    sources:
+      - path: NameChangeHub
+      # The bundled web app (built by mobile/build.mjs), served to the WebView from inside the app.
+      - path: www
+        type: folder
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_NAME: NameChangeHub
+        PRODUCT_BUNDLE_IDENTIFIER: app.namechange.hub
+        INFOPLIST_FILE: NameChangeHub/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ENABLE_BITCODE: NO
+    scheme: {}

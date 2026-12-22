@@ -142,12 +142,16 @@ async function handle(method, url, body) {
   }
 }
 
-// Files the app produces (exports, calendar, backups) are handed to Android to save in Downloads.
+// The native side of the phone app: AndroidBridge (android/.../MainActivity.java) or
+// HubBridge (ios/NameChangeHub/WebViewController.swift). Both offer the same methods.
+const bridge = () => window.AndroidBridge || window.HubBridge;
+
+// Files the app produces (exports, calendar, backups) are saved to Downloads (Android) or shared (iPhone).
 function saveFile(name, mime, text) {
-  if (window.AndroidBridge?.saveFile) {
+  if (bridge()?.saveFile) {
     const bytes = new TextEncoder().encode(text);
     let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-    const r = window.AndroidBridge.saveFile(name, mime, btoa(s));
+    const r = bridge().saveFile(name, mime, btoa(s));
     if (String(r).startsWith('error:')) throw new Error(String(r).slice(6));
     return r;
   }
@@ -179,8 +183,7 @@ async function restore(text, password) {
 
 async function erase() { lockNow(); biometric.disable(); await vault.clearVault(); }
 
-// ---------- fingerprint / face unlock (Android only; see android/.../Biometrics.java) ----------
-const bridge = () => window.AndroidBridge;
+// ---------- fingerprint / face unlock (android/.../Biometrics.java, ios/NameChangeHub/FaceID.swift) ----------
 const pending = new Map();
 let seq = 0;
 window.__hubBio = (id, ok, value) => {
@@ -209,7 +212,7 @@ const biometric = {
     try { await unlockWith(password); } catch (e) {
       if (e.status === 401 && /incorrect/i.test(e.message)) {
         biometric.disable();
-        fail(401, 'Your password has changed, so fingerprint unlock was switched off. Use your password.');
+        fail(401, `Your password has changed, so ${biometric.status().label || 'fingerprint'} unlock was switched off. Use your password.`);
       }
       throw e;
     }
