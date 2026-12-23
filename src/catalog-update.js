@@ -9,10 +9,13 @@ import { syncCatalogToTasks } from './tasks.js';
 const DAY = 24 * 3600e3;
 let active = { version: CATALOG_VERSION, published: '' };
 
+// Versions are UTC date-times (YYYYMMDDHHmm), so the built-in list's date can be read from its version.
+const versionDate = (v) => (/^\d{12}$/.test(String(v)) ? `${String(v).replace(/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)$/, '$1-$2-$3T$4:$5')}:00Z` : null);
+
 export const catalogInfo = () => ({
   enabled: getSetting('catalogUpdates', true),
   version: active.version,
-  published: active.published || null,
+  published: active.published || versionDate(active.version),
   lastCheck: getSetting('catalogLastCheck', null),
   builtIn: CATALOG_VERSION,
 });
