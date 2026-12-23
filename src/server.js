@@ -8,7 +8,8 @@ import {
   pruneSessions, loginThrottle, loginFailed, loginSucceeded, encrypt, decrypt,
 } from './auth.js';
 import { PRIORITIES, PRIORITY_LABEL, CATEGORIES } from './catalog.js';
-import { STATUSES, seedTemplates, listTasks, getTask, createTask, updateTask, deleteTask, summary, directoryWithStatus, addFromDirectory, refreshTemplateText } from './tasks.js';
+import { STATUSES, seedTemplates, listTasks, getTask, createTask, updateTask, deleteTask, summary, directoryWithStatus, addFromDirectory } from './tasks.js';
+import { activateCatalog, checkForUpdate, checkDue, catalogInfo } from './catalog-update.js';
 import { listSuggestions, acceptSuggestion, dismissSuggestion, restoreSuggestion } from './discovery/suggest.js';
 export const EMAIL_SCAN = /^(on|1|true|yes)$/i.test(process.env.EMAIL_SCAN || '');
 import { IMAP_PRESETS, scanMailbox } from './discovery/email.js';
@@ -171,6 +172,9 @@ app.post('/api/tasks', (req, res) => {
   try { res.json(getTask(createTask(req.body || {}, req.user.id))); } catch (e) { res.status(400).json({ error: e.message }); }
 });
 app.get('/api/directory', (req, res) => res.json(directoryWithStatus()));
+app.get('/api/catalog', (req, res) => res.json(catalogInfo()));
+app.put('/api/catalog', (req, res) => { setSetting('catalogUpdates', !!req.body?.enabled); res.json(catalogInfo()); });
+app.post('/api/catalog/check', async (req, res) => res.json({ ...(await checkForUpdate(fetchCatalogText, getSetting('country', 'UK'))), ...catalogInfo() }));
 app.post('/api/directory/add', (req, res) => res.json({ added: addFromDirectory(req.body?.names, req.user.id) }));
 app.post('/api/tasks/restore-defaults', (req, res) => { seedTemplates(getSetting('country', 'UK')); res.json({ ok: true }); });
 app.get('/api/tasks/:id', (req, res) => {
@@ -339,7 +343,16 @@ app.use((err, req, res, _next) => {
 app.use(express.static(path.join(ROOT, 'public'), { index: 'index.html', maxAge: '1h' }));
 app.get('*', (req, res) => res.sendFile(path.join(ROOT, 'public/index.html')));
 
-if (userCount() > 0) refreshTemplateText(getSetting('country', 'UK'));
+// Links and tips: use the newest list we have, then check the central list once a day.
+const fetchCatalogText = async (url) => {
+  const r = await fetch(url, { signal: AbortSignal.timeout(20000), headers: { 'cache-control': 'no-cache' } });
+  if (!r.ok) throw new Error(`Download failed (HTTP ${r.status})`);
+  return r.text();
+};
+if (userCount() > 0) activateCatalog(getSetting('country', 'UK'));
+const autoCatalogCheck = () => { if (userCount() > 0 && checkDue()) checkForUpdate(fetchCatalogText, getSetting('country', 'UK')).catch(() => {}); };
+setTimeout(autoCatalogCheck, 10e3).unref();
+setInterval(autoCatalogCheck, 3600e3).unref();
 setInterval(pruneSessions, 6 * 3600e3).unref();
 startScheduler(BASE_URL);
 app.listen(PORT, process.env.HOST || '0.0.0.0', () => console.log(`Name Change Hub running on ${BASE_URL} (port ${PORT})`));

@@ -1,6 +1,6 @@
-import { db, tx } from '../db.js';
+import { db, tx, getSetting } from '../db.js';
 import { CATEGORIES, PRIORITIES, CATEGORY_HOWTO, findByName } from '../catalog.js';
-import { createTask } from '../tasks.js';
+import { createTask, addTemplateTask } from '../tasks.js';
 
 const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
@@ -49,6 +49,12 @@ export function acceptSuggestion(id, userId, overrides = {}) {
   const s = db.prepare('SELECT * FROM suggestions WHERE id = ?').get(id);
   if (!s || s.status !== 'pending') return null;
   return tx(() => {
+    if (s.dedupe_key.startsWith('template:')) { // a standard item that arrived in a list update
+      const taskId = addTemplateTask(s.dedupe_key.slice(9), getSetting('country', 'UK'), userId);
+      if (!taskId) return null;
+      db.prepare("UPDATE suggestions SET status = 'accepted', task_id = ?, updated_at = datetime('now') WHERE id = ?").run(taskId, id);
+      return taskId;
+    }
     const known = findByName(s.name);
     const category = overrides.category || s.category;
     const taskId = createTask({

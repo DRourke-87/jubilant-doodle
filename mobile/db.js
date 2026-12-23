@@ -1,6 +1,6 @@
 // sql.js (SQLite compiled to WebAssembly) behind the same small API that node:sqlite offers,
 // so src/tasks.js, src/discovery/*.js etc. run unchanged on the phone.
-import { SCHEMA, bindHelpers } from '../src/schema.js';
+import { SCHEMA, bindHelpers, migrate } from '../src/schema.js';
 
 let inner = null;
 const bind = (params) => params.map((v) => (v === undefined ? null : typeof v === 'boolean' ? (v ? 1 : 0) : typeof v === 'bigint' ? Number(v) : v));
@@ -35,6 +35,7 @@ export function openDb(SQL, bytes) {
   inner = bytes ? new SQL.Database(bytes) : new SQL.Database();
   inner.exec('PRAGMA foreign_keys = ON;');
   inner.exec(SCHEMA);
+  migrate(db);
 }
 export function exportDb() {
   const bytes = inner.export();

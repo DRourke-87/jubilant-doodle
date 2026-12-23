@@ -28,9 +28,13 @@ import android.widget.EditText;
 import org.json.JSONObject;
 
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -43,6 +47,10 @@ import java.util.Map;
 public class MainActivity extends Activity {
     private static final String HOST = "appassets.androidplatform.net";
     private static final String HOME = "https://" + HOST + "/index.html";
+    // The only address the app downloads from: the signed list of links and tips (same as CATALOG_URL in src/catalog-format.js).
+    // The page can't change it, and nothing about her is sent with the request.
+    private static final String CATALOG_URL = "https://raw.githubusercontent.com/DRourke-87/jubilant-doodle/HEAD/catalog/catalog.json";
+    private static final int CATALOG_MAX_BYTES = 2 * 1024 * 1024;
     private static final int FILE_CHOOSER = 1;
     private WebView web;
     private ValueCallback<Uri[]> filePathCallback;
@@ -169,6 +177,31 @@ public class MainActivity extends Activity {
         }
         @JavascriptInterface public void biometricUnlock(String id) {
             runOnUiThread(() -> biometrics.unlock(pw -> reply(id, true, pw), e -> reply(id, false, e)));
+        }
+
+        @JavascriptInterface public void fetchCatalog(String id) {
+            new Thread(() -> {
+                HttpURLConnection c = null;
+                try {
+                    c = (HttpURLConnection) new URL(CATALOG_URL).openConnection();
+                    c.setConnectTimeout(15000);
+                    c.setReadTimeout(20000);
+                    c.setUseCaches(false);
+                    c.setInstanceFollowRedirects(false);
+                    if (c.getResponseCode() != 200) { reply(id, false, "Download failed (HTTP " + c.getResponseCode() + ")"); return; }
+                    ByteArrayOutputStream body = new ByteArrayOutputStream();
+                    try (InputStream in = c.getInputStream()) {
+                        byte[] buf = new byte[16384];
+                        for (int n; (n = in.read(buf)) > 0; ) {
+                            body.write(buf, 0, n);
+                            if (body.size() > CATALOG_MAX_BYTES) { reply(id, false, "The update file is too large."); return; }
+                        }
+                    }
+                    reply(id, true, new String(body.toByteArray(), StandardCharsets.UTF_8));
+                } catch (Exception e) {
+                    reply(id, false, "Couldn't reach the update server. Check your connection.");
+                } finally { if (c != null) c.disconnect(); }
+            }).start();
         }
 
         @JavascriptInterface

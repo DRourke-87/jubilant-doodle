@@ -1,0 +1,35 @@
+name: Publish links and tips
+
+# When src/catalog.js changes (e.g. edited on github.com), sign it and commit catalog/catalog.json,
+# which every installed app downloads within a day. Needs the CATALOG_SIGNING_KEY secret (the .pem's contents).
+# Without the secret, publish from your own computer instead: npm run catalog:publish -- --key <file>
+on:
+  workflow_dispatch:
+  push:
+    paths: ['src/catalog.js']
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: Sign and publish the list
+        env:
+          CATALOG_SIGNING_KEY: ${{ secrets.CATALOG_SIGNING_KEY }}
+        run: |
+          if [ -z "$CATALOG_SIGNING_KEY" ]; then
+            echo "::warning::No CATALOG_SIGNING_KEY secret, so the list was not published. Apps keep the previous list."
+            exit 0
+          fi
+          node scripts/catalog-publish.mjs --if-changed
+          if git diff --quiet -- catalog/catalog.json src/catalog-version.js; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add catalog/catalog.json src/catalog-version.js
+          git commit -m "Publish updated links and tips"
+          git push

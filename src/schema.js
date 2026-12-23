@@ -41,6 +41,7 @@ CREATE TABLE IF NOT EXISTS tasks (
   completed_at TEXT,
   skip_reason TEXT DEFAULT '',
   flag TEXT DEFAULT '',
+  edited TEXT DEFAULT '',
   sort INTEGER DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
@@ -69,6 +70,13 @@ CREATE TABLE IF NOT EXISTS suggestions (
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 `;
+
+/** Bring an older database up to the current schema. */
+export function migrate(db) {
+  const cols = db.prepare('PRAGMA table_info(tasks)').all().map((c) => c.name);
+  // Which built-in fields (title, org, url, how, docs) she changed herself, so list updates leave them alone.
+  if (!cols.includes('edited')) db.exec("ALTER TABLE tasks ADD COLUMN edited TEXT DEFAULT ''");
+}
 
 export function bindHelpers(db) {
   function getSetting(key, fallback = null) {

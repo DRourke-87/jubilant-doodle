@@ -13,7 +13,9 @@
     "dev": "node --env-file-if-exists=.env --watch src/server.js",
     "test": "node --test test/*.test.js",
     "build:android": "node mobile/build.mjs && cd android && gradle assembleRelease",
-    "build:phone-web": "node mobile/build.mjs"
+    "build:phone-web": "node mobile/build.mjs",
+    "catalog:publish": "node scripts/catalog-publish.mjs",
+    "check-links": "node scripts/check-links.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.20.0",

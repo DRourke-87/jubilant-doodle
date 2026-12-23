@@ -101,7 +101,7 @@ const UK = [
   },
   {
     key: 'uk-hmrc', title: 'Tell HMRC (tax and National Insurance)', org: 'HMRC',
-    category: 'government', priority: 'high', url: 'https://www.gov.uk/tell-hmrc-change-of-details/name-change',
+    category: 'government', priority: 'high', url: 'https://www.gov.uk/tell-hmrc-change-of-details',
     how: 'Update online (Personal Tax Account → Your profile → Change name, Government Gateway login) or in the HMRC app. This also updates your National Insurance record and Self Assessment. Your employer reports your new name through payroll too, but doing it yourself avoids mismatches.',
   },
   {
@@ -307,7 +307,10 @@ const US = [
     how: 'Change display names and loyalty accounts.' },
 ];
 
-export const TEMPLATES = { UK, US };
+// The checklist and directory below are the copy built into the app. A newer, signed copy
+// downloaded from the central list (src/catalog-update.js) can replace them at runtime via
+// useCatalog(), so TEMPLATES, DIRECTORY and the merchant matchers are `let` live bindings.
+export let TEMPLATES = { UK, US };
 
 // Directory of organisations: used to recognise accounts from email sender
 // domains and bank transaction descriptions.
@@ -495,7 +498,7 @@ const LINKS = {
   'Capital One': ['', 'Call the number on the back of your card to change your name.'],
   'PayPal': ['https://www.paypal.com/uk/cshelp/article/how-do-i-change-the-name-on-my-paypal-account-help564', 'Settings → Change name → choose a legal name change; you may need to upload documents. Your PayPal and bank account names need to match.'],
   'NS&I': ['https://www.nsandi.com/help/manage-your-details/change-personal-details', 'Change online, by form or by letter, quoting your holder\'s number.'],
-  'Aviva': ['https://www.aviva.co.uk/name-change/', 'Online change of name form for pensions and policies; they ask for proof if they cannot verify electronically.'],
+  'Aviva': ['https://www.aviva.co.uk/help-and-support/retirement/retirement-change-of-name/', 'Online change of name form for pensions and policies; they ask for proof if they cannot verify electronically.'],
   'Royal London': ['https://www.royallondon.com/existing-customers/help-and-support/update-your-details/pension-plan/', 'They need documentary evidence (marriage certificate).'],
   'Nest Pensions': ['https://www.nestpensions.org.uk/schemeweb/memberhelpcentre/my-details-and-preferences/update-my-details.html', 'Update via your Nest account; they may ask for evidence. Your employer should also update payroll.'],
   'Legal & General': ['https://www.legalandgeneral.com/forms/workplace-forms/name-change/', 'Online name change form for workplace pensions.'],
@@ -510,18 +513,31 @@ const LINKS = {
   'Virgin Media': ['https://www.virginmedia.com/help/change-your-details', 'Download the Change of Details form and email it with a copy of the certificate (address on the form). If you also have O2, change it with O2 separately.'],
   'Sky': ['', 'Sky handles name changes by phone (150 from a Sky SIM).'],
   'TV Licensing': ['https://www.tvlicensing.co.uk/help/updating-details', 'Update online with your licence number, surname and postcode.'],
-  'HMRC': ['https://www.gov.uk/tell-hmrc-change-of-details/name-change', ''],
+  'HMRC': ['https://www.gov.uk/tell-hmrc-change-of-details', ''],
   'DVLA': ['https://www.gov.uk/change-name-driving-licence', 'Name changes are by post only: form D1 + licence + original certificate. Free.'],
   'Student Loans Company': ['https://www.gov.uk/contact-student-loans-company/y/updating-your-details', ''],
   'NHS': ['https://www.nhs.uk/nhs-services/gps/how-to-register-with-a-gp-surgery/', 'Your GP surgery updates your NHS record; the NHS App cannot change your name.'],
   'Google': ['https://myaccount.google.com/personal-info', 'Personal info → Name. Your legal name for payments is separate (Name → Legal name) and can take up to 5 working days.'],
-  'Microsoft': ['https://account.microsoft.com/profile', 'Your info → Edit name.'],
+  'Microsoft': ['https://support.microsoft.com/help/4027722', 'Sign in to your Microsoft account, then Your info → Edit name. It can take up to a day to show everywhere; your Xbox gamertag is separate.'],
 };
 
-export const DIRECTORY = D.map(([name, category, priority, domains, merchants]) => {
-  const [url = '', tip = ''] = LINKS[name] || [];
-  return { name, category, priority, domains, merchants, url, tip };
-});
+function buildDirectory(rows, links) {
+  return rows.map(([name, category, priority, domains, merchants]) => {
+    const [url = '', tip = ''] = links[name] || [];
+    return { name, category, priority, domains, merchants, url, tip };
+  });
+}
+export let DIRECTORY = buildDirectory(D, LINKS);
+
+/** The built-in list in the shape that is published centrally (see scripts/catalog-publish.mjs). */
+export const BUNDLED_CATALOG = { templates: { UK, US }, directory: D, links: LINKS };
+
+/** Switch to another copy of the list (already verified and validated). */
+export function useCatalog({ templates, directory, links }) {
+  TEMPLATES = templates;
+  DIRECTORY = buildDirectory(directory, links);
+  merchantMatchers = buildMatchers(DIRECTORY);
+}
 
 export function findByName(name) {
   const n = String(name || '').toLowerCase();
@@ -557,9 +573,12 @@ export function findByDomain(host) {
 }
 
 function escapeRe(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
-const merchantMatchers = DIRECTORY.flatMap((org) =>
-  org.merchants.map((m) => ({ org, re: new RegExp(`(^|[^A-Z0-9])${escapeRe(m)}([^A-Z0-9]|$)`) })),
-).sort((a, b) => b.re.source.length - a.re.source.length); // prefer more specific keywords
+function buildMatchers(directory) {
+  return directory.flatMap((org) =>
+    org.merchants.map((m) => ({ org, re: new RegExp(`(^|[^A-Z0-9])${escapeRe(m)}([^A-Z0-9]|$)`) })),
+  ).sort((a, b) => b.re.source.length - a.re.source.length); // prefer more specific keywords
+}
+let merchantMatchers = buildMatchers(DIRECTORY);
 
 export function findByMerchant(description) {
   const d = String(description || '').toUpperCase();

@@ -1,0 +1,17 @@
+name: Check links
+
+# Every quarter (and on demand): tests every link in the checklist. The run fails, and GitHub emails you,
+# if any page is gone; the run's summary lists what to fix in src/catalog.js.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 7 2 1,4,7,10 *'
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - run: node scripts/check-links.mjs

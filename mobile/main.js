@@ -1,10 +1,12 @@
 // On-device "server": answers the same /api/* calls as src/server.js, but from an
-// encrypted SQLite database kept on the phone. Nothing is sent over the network.
+// encrypted SQLite database kept on the phone. Nothing about her is sent over the network; the only
+// network use is downloading the signed list of links and tips (see fetchCatalogText below).
 import initSqlJs from 'sql.js/dist/sql-wasm.js';
 import { db, getSetting, setSetting, tx, openDb, exportDb, closeDb, isOpen } from './db.js';
 import * as vault from './vault.js';
 import { PRIORITIES, PRIORITY_LABEL, CATEGORIES } from '../src/catalog.js';
-import { STATUSES, seedTemplates, listTasks, getTask, createTask, updateTask, deleteTask, summary, directoryWithStatus, addFromDirectory, refreshTemplateText } from '../src/tasks.js';
+import { STATUSES, seedTemplates, listTasks, getTask, createTask, updateTask, deleteTask, summary, directoryWithStatus, addFromDirectory } from '../src/tasks.js';
+import { activateCatalog, checkForUpdate, checkDue, catalogInfo } from '../src/catalog-update.js';
 import { listSuggestions, acceptSuggestion, dismissSuggestion, restoreSuggestion } from '../src/discovery/suggest.js';
 import { extractTransactions, analyseTransactions } from '../src/discovery/bank.js';
 import { profile, templateLetter, calendarIcs } from '../src/automation.js';
@@ -35,8 +37,30 @@ async function unlockWith(password) {
   }
   failures = 0;
   openDb(await SQL, bytes);
-  refreshTemplateText(getSetting('country', 'UK'));
+  activateCatalog(getSetting('country', 'UK'));
   await persist();
+  setTimeout(autoCatalogCheck, 2000);
+}
+
+// ---------- updated links and tips ----------
+// The page itself can't reach the internet: the phone's native code downloads the one fixed address
+// (CATALOG_URL) and hands back the text. Nothing is sent except the request for that file.
+async function fetchCatalogText(url) {
+  if (bridge()?.fetchCatalog) return nativeCall('fetchCatalog');
+  const r = await fetch(url, { cache: 'no-store' }); // plain browser (testing)
+  if (!r.ok) throw new Error(`Download failed (HTTP ${r.status})`);
+  return r.text();
+}
+async function runCatalogCheck() {
+  const r = await checkForUpdate(fetchCatalogText, getSetting('country', 'UK'));
+  if (isOpen()) await persist();
+  if (r.updated) window.dispatchEvent(new CustomEvent('hub-catalog-updated', { detail: r }));
+  return r;
+}
+let checking = null;
+function autoCatalogCheck() {
+  if (!isOpen() || checking || !checkDue()) return;
+  checking = runCatalogCheck().catch(() => {}).finally(() => { checking = null; });
 }
 
 function lockNow() { closeDb(); vault.lock(); }
@@ -88,6 +112,9 @@ const routes = [
   ['GET', '/api/tasks', async () => listTasks()],
   ['POST', '/api/tasks', async (b, u) => { try { return getTask(createTask(b, u.id)); } catch (e) { fail(400, e.message); } }],
   ['GET', '/api/directory', async () => directoryWithStatus()],
+  ['GET', '/api/catalog', async () => catalogInfo()],
+  ['PUT', '/api/catalog', async (b) => { setSetting('catalogUpdates', !!b.enabled); return catalogInfo(); }],
+  ['POST', '/api/catalog/check', async () => ({ ...(await runCatalogCheck()), ...catalogInfo() })],
   ['POST', '/api/directory/add', async (b, u) => ({ added: addFromDirectory(b.names, u.id) })],
   ['POST', '/api/tasks/restore-defaults', async () => { seedTemplates(getSetting('country', 'UK')); return { ok: true }; }],
   ['GET', '/api/tasks/:id/letter', async (b, u, p, q) => {
@@ -193,7 +220,7 @@ window.__hubBio = (id, ok, value) => {
   if (ok) p.resolve(value);
   else p.reject(Object.assign(new Error(value === 'cancelled' ? 'Cancelled.' : value), { cancelled: value === 'cancelled' }));
 };
-const bioCall = (method, ...args) => new Promise((resolve, reject) => {
+const nativeCall = (method, ...args) => new Promise((resolve, reject) => {
   const id = String(++seq);
   pending.set(id, { resolve, reject });
   bridge()[method](id, ...args);
@@ -205,10 +232,10 @@ const biometric = {
   },
   async enable(password) {
     await vault.checkPassword(String(password || '')).catch(() => fail(400, 'Password is incorrect.'));
-    await bioCall('biometricEnable', String(password));
+    await nativeCall('biometricEnable', String(password));
   },
   async unlock() {
-    const password = await bioCall('biometricUnlock');
+    const password = await nativeCall('biometricUnlock');
     try { await unlockWith(password); } catch (e) {
       if (e.status === 401 && /incorrect/i.test(e.message)) {
         biometric.disable();
@@ -225,7 +252,8 @@ const AUTO_LOCK_MS = 15 * 60 * 1000;
 let hiddenAt = 0;
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { hiddenAt = Date.now(); return; }
-  if (hiddenAt && Date.now() - hiddenAt > AUTO_LOCK_MS && isOpen()) { lockNow(); window.dispatchEvent(new Event('hub-locked')); }
+  if (hiddenAt && Date.now() - hiddenAt > AUTO_LOCK_MS && isOpen()) { lockNow(); window.dispatchEvent(new Event('hub-locked')); return; }
+  autoCatalogCheck();
 });
 
 window.LocalHub = { ready: SQL.then(() => true), handle, download, restore, erase, biometric, minPassword: MIN_PW };

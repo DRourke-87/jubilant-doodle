@@ -10,6 +10,10 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
     static let brand = UIColor(red: 0x7a / 255.0, green: 0x3e / 255.0, blue: 0x5f / 255.0, alpha: 1)
     static let paper = UIColor(red: 0xfa / 255.0, green: 0xf7 / 255.0, blue: 0xf4 / 255.0, alpha: 1)
     private static let external: Set<String> = ["http", "https", "mailto", "tel"]
+    /// The only address the app downloads from: the signed list of links and tips (same as CATALOG_URL in src/catalog-format.js).
+    /// The page can't change it, and nothing about her is sent with the request.
+    private static let catalogURL = URL(string: "https://raw.githubusercontent.com/DRourke-87/jubilant-doodle/HEAD/catalog/catalog.json")!
+    private static let catalogMaxBytes = 2 * 1024 * 1024
 
     private var web: WKWebView!
     private let faceID = FaceID()
@@ -58,6 +62,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
             biometricEnable: (id, password) => post({ cmd: 'bioEnable', id: String(id), password: String(password) }),
             biometricUnlock: (id) => post({ cmd: 'bioUnlock', id: String(id) }),
             biometricDisable: () => { status = Object.assign({}, status, { enabled: false }); post({ cmd: 'bioDisable' }); },
+            fetchCatalog: (id) => post({ cmd: 'fetchCatalog', id: String(id) }),
             saveFile: (name, mime, base64) => { post({ cmd: 'save', name: String(name), mime: String(mime), data: String(base64) }); return 'share'; },
             _setStatus: (s) => { status = s; },
           };
@@ -76,6 +81,8 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
             faceID.unlock { [weak self] in self?.reply(id, $0) }
         case "bioDisable":
             faceID.disable()
+        case "fetchCatalog":
+            fetchCatalog(id)
         case "save":
             share(name: body["name"] as? String ?? "export", base64: body["data"] as? String ?? "")
         default:
@@ -92,6 +99,27 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         case .failure(let e): ok = false; value = e.message
         }
         web.evaluateJavaScript("window.__hubBio && window.__hubBio(\(Self.js(id)), \(ok), \(Self.js(value)))", completionHandler: nil)
+    }
+
+    private func fetchCatalog(_ id: String) {
+        var request = URLRequest(url: Self.catalogURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
+        request.httpShouldHandleCookies = false
+        let session = URLSession(configuration: .ephemeral)   // no cookies, no cache, nothing remembered
+        session.dataTask(with: request) { [weak self] data, response, error in
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            let result: Result<String, FaceID.Failure>
+            if error != nil {
+                result = .failure(FaceID.Failure(message: "Couldn't reach the update server. Check your connection."))
+            } else if status != 200 {
+                result = .failure(FaceID.Failure(message: "Download failed (HTTP \(status))"))
+            } else if let data, data.count <= Self.catalogMaxBytes, let text = String(data: data, encoding: .utf8) {
+                result = .success(text)
+            } else {
+                result = .failure(FaceID.Failure(message: "The update file is too large or unreadable."))
+            }
+            DispatchQueue.main.async { self?.reply(id, result) }
+        }.resume()
+        session.finishTasksAndInvalidate()
     }
 
     @objc private func pushStatus() {

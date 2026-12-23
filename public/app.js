@@ -346,6 +346,7 @@ async function openTask(id) {
         ${url ? `<a class="btn small primary" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Open ${esc(new URL(url).hostname.replace(/^www\./, ''))} ↗</a>` : ''}
         <a class="btn small" href="${esc(t.search_url)}" target="_blank" rel="noopener noreferrer">${url ? 'Search for other ways' : 'Find their name-change page'} ↗</a>
       </div>
+      ${t.source !== 'manual' ? `<p class="small"><a href="${esc(reportLink(t))}" target="_blank" rel="noopener noreferrer">Link or tip out of date? Report it</a></p>` : ''}
     </div>` : `<div class="card"><h3>How to do it</h3><a class="btn small" href="${esc(t.search_url)}" target="_blank" rel="noopener noreferrer">Find their name-change page ↗</a></div>`}
     <form class="card" id="task-form">
       <h3>Details</h3>
@@ -675,6 +676,7 @@ async function plaidLink() {
 async function renderSettings() {
   S.settings = await api('GET', '/api/settings');
   const users = LOCAL ? [] : await api('GET', '/api/users');
+  const cat = await api('GET', '/api/catalog').catch(() => null);
   const st = S.settings, p = st.profile, r = st.reminders;
   app().innerHTML = `
   <h1>Settings</h1>
@@ -741,6 +743,14 @@ async function renderSettings() {
         <button type="submit">Update password</button>
       </form>
 
+      ${cat ? `<div class="card">
+        <h2>Links and tips</h2>
+        <p class="small muted">The list of organisations, links and tips is kept up to date centrally, so a changed page gets fixed without an app update. The app downloads the latest signed copy about once a day. Nothing about you or your checklist is sent. Anything you've edited yourself is never overwritten.</p>
+        <p class="small">${cat.published ? `List updated ${esc(fmtDate(cat.published))}` : 'Using the list built into the app'}${cat.lastCheck ? ` · checked ${esc(fmtDate(cat.lastCheck.at))}` : ''}</p>
+        ${cat.lastCheck && !cat.lastCheck.ok ? `<p class="small muted">Last check didn't work: ${esc(cat.lastCheck.error || 'unknown error')}</p>` : ''}
+        <label class="check"><input type="checkbox" id="catalog-auto" ${cat.enabled ? 'checked' : ''}> Check for updated links automatically</label>
+        <div class="row"><button class="small" data-action="catalog-check">Check now</button></div>
+      </div>` : ''}
       <div class="card">
         <h2>Data</h2>
         ${LOCAL ? `<p class="small muted">Stored only on this phone, encrypted with your password. Uninstalling the app or losing the phone loses it, so save a backup now and then (e.g. to Google Drive). Backups stay encrypted with your password.</p>
@@ -784,6 +794,9 @@ async function renderSettings() {
       toast('Backup restored'); location.hash = '#overview'; boot();
     } catch (err) { toast(err.message, true); }
   });
+  $('#catalog-auto')?.addEventListener('change', async (e) => {
+    try { await api('PUT', '/api/catalog', { enabled: e.target.checked }); toast(e.target.checked ? 'Automatic link updates on' : 'Automatic link updates off'); } catch (err) { toast(err.message, true); }
+  });
   $('#bio-form')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     try { await window.LocalHub.biometric.enable(e.target.password.value); toast(`${bioTitle()} unlock is on`); renderSettings(); }
@@ -810,6 +823,18 @@ document.addEventListener('click', async (e) => {
   try { const where = await window.LocalHub.download(kind); toast(savedMsg(where)); } catch (err) { toast(err.message, true); }
 });
 window.addEventListener('hub-locked', () => { S.user = null; S.bioDeclined = false; boot(); });
+const catalogUpdatedMsg = (r) => `Links and tips updated${r.newItems ? `. ${r.newItems} new item${r.newItems > 1 ? 's' : ''} to look at in Discover` : ''}`;
+window.addEventListener('hub-catalog-updated', (e) => toast(catalogUpdatedMsg(e.detail || {})));
+
+// "Report a broken link": opens a pre-filled email (or a GitHub issue if no address is set). She sees it before sending.
+const REPORT_EMAIL = '';
+function reportLink(t) {
+  const subject = `Broken or out-of-date link: ${t.org || t.title}`;
+  const body = `Task: ${t.title}\nOrganisation: ${t.org || '-'}\nLink: ${t.url || '(none)'}\n\nWhat's wrong (page gone, process changed, wrong tip...):\n`;
+  return REPORT_EMAIL
+    ? `mailto:${REPORT_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
+    : `https://github.com/DRourke-87/jubilant-doodle/issues/new?title=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}&labels=broken-link`;
+}
 
 document.addEventListener('click', async (e) => {
   const el = e.target.closest('[data-action]');
@@ -878,6 +903,12 @@ document.addEventListener('click', async (e) => {
       case 'restore-defaults': await api('POST', '/api/tasks/restore-defaults'); await refresh(); return toast('Standard items restored');
       case 'logout': await api('POST', '/api/logout'); S.user = null; S.bioDeclined = true; location.hash = ''; return boot();
       case 'bio-unlock': return bioUnlock();
+      case 'catalog-check': {
+        el.disabled = true;
+        const r = await api('POST', '/api/catalog/check').finally(() => { el.disabled = false; });
+        if (r.error) toast(r.error, true); else toast(r.updated ? catalogUpdatedMsg(r) : 'Already up to date');
+        return renderSettings();
+      }
       case 'bio-off': window.LocalHub.biometric.disable(); toast(`${bioTitle()} unlock is off`); return renderSettings();
       case 'backup': { const where = await window.LocalHub.download('backup'); return toast(savedMsg(where, 'Backup saved')); }
       case 'erase': {

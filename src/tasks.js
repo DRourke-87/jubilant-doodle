@@ -1,5 +1,5 @@
-import { db, logEvent, tx, getSetting } from './db.js';
-import { TEMPLATES, PRIORITIES, CATEGORY_HOWTO, CATEGORIES, DIRECTORY, searchLink } from './catalog.js';
+import { db, logEvent, tx, getSetting, setSetting } from './db.js';
+import { TEMPLATES, PRIORITIES, CATEGORY_HOWTO, CATEGORIES, DIRECTORY, BUNDLED_CATALOG, searchLink, findByName } from './catalog.js';
 
 export const STATUSES = ['todo', 'in_progress', 'waiting', 'done', 'skipped'];
 const PRIO_RANK = Object.fromEntries(PRIORITIES.map((p, i) => [p, i]));
@@ -13,6 +13,8 @@ export function addDays(days, from = new Date()) {
 
 export function seedTemplates(country) {
   const list = TEMPLATES[country] || TEMPLATES.UK;
+  // A brand-new checklist has no edits of hers to discover, whichever copy of the list it came from.
+  if (!getSetting('editTracking', false) && !db.prepare('SELECT COUNT(*) AS n FROM tasks').get().n) setSetting('editTracking', true);
   const insert = db.prepare(`INSERT OR IGNORE INTO tasks
     (template_key, title, org, category, priority, url, how, docs, cost, after, optional, source, sort)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'template', ?)`);
@@ -20,15 +22,104 @@ export function seedTemplates(country) {
     t.key, t.title, t.org || '', t.category, t.priority, t.url || '', t.how || '', t.docs || '', t.cost || '',
     JSON.stringify(t.after || []), t.optional ? 1 : 0, i,
   )));
+  rememberTemplates(list.map((t) => t.key));
 }
 
-// Keep built-in guidance (instructions, links, costs) up to date in an existing
-// database without touching progress, notes, priority or anything the user edited.
-export function refreshTemplateText(country) {
+/** Add one standard item (e.g. one that arrived in a list update and she chose to add). */
+export function addTemplateTask(key, country, userId) {
   const list = TEMPLATES[country] || TEMPLATES.UK;
-  const upd = db.prepare(`UPDATE tasks SET how = ?, docs = ?, cost = ?, url = CASE WHEN url = '' OR url LIKE 'https://www.gov.uk/%' OR url LIKE 'https://www.tvlicensing%' OR url LIKE 'https://www.nsandi%' OR url LIKE 'https://travel.state.gov/%' THEN ? ELSE url END
-    WHERE template_key = ?`);
-  tx(() => list.forEach((t) => upd.run(t.how || '', t.docs || '', t.cost || '', t.url || '', t.key)));
+  const i = list.findIndex((t) => t.key === key);
+  if (i < 0) return null;
+  const t = list[i];
+  const existing = db.prepare('SELECT id FROM tasks WHERE template_key = ?').get(key);
+  if (existing) return existing.id;
+  const res = db.prepare(`INSERT INTO tasks (template_key, title, org, category, priority, url, how, docs, cost, after, optional, source, sort)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'template', ?)`).run(
+    t.key, t.title, t.org || '', t.category, t.priority, t.url || '', t.how || '', t.docs || '', t.cost || '',
+    JSON.stringify(t.after || []), t.optional ? 1 : 0, i);
+  const id = Number(res.lastInsertRowid);
+  logEvent(id, userId, 'created', 'Added from a checklist update');
+  return id;
+}
+
+// Standard items she has already been offered (so a deleted one isn't offered again).
+function rememberTemplates(keys) {
+  const known = new Set(getSetting('knownTemplates', []));
+  keys.forEach((k) => known.add(k));
+  setSetting('knownTemplates', [...known]);
+}
+
+// Fields the list can update. She can edit the first five; cost and order ("after") only come from the list.
+const SYNCED = ['title', 'org', 'url', 'how', 'docs'];
+const editedSet = (r) => new Set(String(r.edited || '').split(',').filter(Boolean));
+
+// One-off for databases from before edit tracking: anything that differs from the built-in text counts as hers.
+function markLegacyEdits() {
+  if (getSetting('editTracking', false)) return;
+  const tpl = new Map(Object.values(BUNDLED_CATALOG.templates).flat().map((t) => [t.key, t]));
+  const rows = db.prepare('SELECT id, template_key, org, title, url, how, docs, category FROM tasks').all();
+  const mark = db.prepare('UPDATE tasks SET edited = ? WHERE id = ?');
+  tx(() => {
+    for (const r of rows) {
+      const t = r.template_key && tpl.get(r.template_key);
+      const o = !r.template_key && findByName(r.org);
+      const mine = [];
+      // Older versions re-wrote how/docs on every start and filled in blank links, so only a non-blank
+      // link, title or organisation that differs can be hers.
+      if (t) for (const f of ['title', 'org', 'url']) { if (r[f] && r[f] !== (t[f] || '')) mine.push(f); }
+      if (o) {
+        if (r.url && r.url !== o.url) mine.push('url');
+        if (r.how && r.how !== o.tip && r.how !== CATEGORY_HOWTO[r.category]) mine.push('how');
+      }
+      if (mine.length) mark.run(mine.join(','), r.id);
+    }
+  });
+  setSetting('editTracking', true);
+}
+
+/**
+ * Bring the checklist in line with the current list (built in or downloaded): new links, tips, documents and costs,
+ * but never her status, notes, dates, or any field she changed herself. Standard items that are new to her
+ * become suggestions in Discover rather than appearing unannounced. Returns how many were suggested.
+ */
+export function syncCatalogToTasks(country) {
+  markLegacyEdits();
+  const list = TEMPLATES[country] || TEMPLATES.UK;
+  const byKey = new Map(list.map((t) => [t.key, t]));
+  const rows = db.prepare('SELECT id, template_key, org, title, url, how, docs, cost, after, edited FROM tasks').all();
+  let suggested = 0;
+  tx(() => {
+    for (const r of rows) {
+      const mine = editedSet(r);
+      const next = {};
+      const t = r.template_key && byKey.get(r.template_key);
+      if (t) {
+        for (const f of SYNCED) if (!mine.has(f)) next[f] = t[f] || '';
+        next.cost = t.cost || '';
+        next.after = JSON.stringify(t.after || []);
+      } else if (!r.template_key) {
+        const o = findByName(r.org);
+        if (o?.url && !mine.has('url')) next.url = o.url;
+        if (o?.tip && !mine.has('how')) next.how = o.tip;
+      }
+      const changed = Object.keys(next).filter((f) => next[f] !== (r[f] ?? ''));
+      if (changed.length) {
+        db.prepare(`UPDATE tasks SET ${changed.map((f) => `${f} = ?`).join(', ')} WHERE id = ?`).run(...changed.map((f) => next[f]), r.id);
+      }
+    }
+    const known = getSetting('knownTemplates', null);
+    if (!known) { rememberTemplates([...list.map((t) => t.key), ...rows.map((r) => r.template_key).filter(Boolean)]); return; }
+    const seen = new Set(known);
+    const fresh = list.filter((t) => !seen.has(t.key));
+    for (const t of fresh) {
+      const res = db.prepare(`INSERT OR IGNORE INTO suggestions (dedupe_key, name, category, priority, source, evidence, confidence, status)
+        VALUES (?, ?, ?, ?, 'checklist update', ?, 1, 'pending')`).run(`template:${t.key}`, t.title, t.category, t.priority,
+        'New in the standard checklist');
+      suggested += res.changes;
+    }
+    if (fresh.length) rememberTemplates(fresh.map((t) => t.key));
+  });
+  return suggested;
 }
 
 function rowToTask(r) {
@@ -128,6 +219,11 @@ export function updateTask(id, patch, userId) {
   }
   if ('notes' in patch && patch.notes !== task.notes) logEvent(id, userId, 'note', 'Notes updated');
   if (patch.comment) logEvent(id, userId, 'comment', String(patch.comment).slice(0, 2000));
+
+  // Remember which built-in fields she changed, so list updates never overwrite them.
+  const mine = editedSet(task);
+  for (const f of SYNCED) if (f in sets && (sets[f] ?? '') !== (task[f] ?? '')) mine.add(f);
+  if (mine.size !== editedSet(task).size) sets.edited = [...mine].join(',');
 
   const keys = Object.keys(sets);
   if (keys.length) {
