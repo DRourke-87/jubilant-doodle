@@ -28,7 +28,7 @@ env:
 
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: xcode-27 # Apple requires the iOS 27 SDK from April 2027
     steps:
       - uses: actions/checkout@v4
 

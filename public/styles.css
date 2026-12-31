@@ -177,3 +177,9 @@ fieldset.cl-group legend { padding: 0 .3rem; }
 .restore-first { margin-top: 1.25rem; }
 .restore-first summary { cursor: pointer; font-weight: 600; }
 .restore-first form { margin-top: .75rem; }
+
+/* items in the full version */
+.item.locked .title { color: var(--muted); }
+.item.locked .status-dot { color: var(--muted); border-color: transparent; background: none; }
+.benefits { margin: 0 0 1rem; padding-left: 1.2rem; }
+.benefits li { margin-bottom: .5rem; }

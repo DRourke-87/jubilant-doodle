@@ -13,11 +13,19 @@ const safeUrl = (u) => (/^https?:\/\//i.test(u || '') ? u : '');
 // In the Android app, LocalHub (mobile/main.js) answers these calls on the phone itself.
 const LOCAL = !!window.LocalHub;
 
+// The phone app is free to try; a one-off purchase unlocks the rest (rules in mobile/plan.js).
+const plan = () => (LOCAL ? window.LocalHub.purchase.status() : { unlocked: true, store: false });
+const locked = () => !plan().unlocked;
+const SITE = 'https://drourke-87.github.io/jubilant-doodle/';
+const DISCLAIMER = 'Name Change Hub is an independent app. It is not affiliated with, endorsed by or acting for any government body.';
+const isGov = (host) => /(^|\.)(gov\.uk|gov|gov\.scot|gov\.wales|nhs\.uk|parliament\.uk|nidirect\.gov\.uk)$/i.test(host);
+
 async function api(method, url, body) {
   if (LOCAL) {
     await window.LocalHub.ready;
     const r = await window.LocalHub.handle(method, url, body === undefined ? undefined : JSON.parse(JSON.stringify(body)));
     if (r.status === 401 && !['/api/login', '/api/password'].includes(url)) { S.user = null; boot(); throw new Error('Please sign in.'); }
+    if (r.status === 402) showUnlock();
     if (r.status >= 400) throw new Error(r.data?.error || `Request failed (${r.status})`);
     return r.data;
   }
@@ -53,6 +61,7 @@ const today = () => new Date().toISOString().slice(0, 10);
 const STATUS_LABEL = { todo: 'To do', in_progress: 'In progress', waiting: 'Submitted, waiting', done: 'Done', skipped: 'Skipped' };
 const CHECK = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const DASH = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 8h8" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';
+const LOCK = '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="7" width="9" height="6.5" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M5.5 7V5a2.5 2.5 0 015 0v2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>';
 const CLOCK = '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 5v3.2l2 1.3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
 
 function formData(form) {
@@ -72,6 +81,7 @@ async function boot() {
   if (st.needsSetup) return renderSetup();
   if (!S.user) return renderLogin();
   [S.meta, S.settings] = await Promise.all([api('GET', '/api/meta'), api('GET', '/api/settings')]);
+  wasUnlocked = plan().unlocked;
   const p = S.settings.profile;
   $('#brand-title').textContent = p.newName ? `${p.newName.split(' ')[0]}'s name change` : 'Name Change Hub';
   route();
@@ -127,6 +137,7 @@ function renderSetup() {
       <div><label for="s-date">Date of marriage</label><input id="s-date" name="marriageDate" type="date"></div>
       <button class="primary" type="submit">Create my checklist</button>
     </form>
+    ${LOCAL ? `<p class="small muted">${DISCLAIMER} <a href="${SITE}privacy/" target="_blank" rel="noopener noreferrer">Privacy policy</a></p>` : ''}
     ${LOCAL ? `<details class="restore-first"><summary>Moving from another phone or reinstalling? Restore a backup</summary>
       <form id="first-restore-form" class="stack">
         <p class="small muted">Choose the backup file you saved (it's usually in Downloads, Files, iCloud Drive or Google Drive) and enter the password you used when you made it.</p>
@@ -231,6 +242,11 @@ function quickActions(t) {
 }
 
 function taskItem(t) {
+  if (t.locked) return `<li class="item locked" data-action="unlock">
+    <span class="status-dot" aria-hidden="true">${LOCK}</span>
+    <div><div class="title">${esc(t.title)}</div><div class="meta"><span class="chip">${esc(S.meta.categories[t.category] || t.category)}</span></div></div>
+    <div class="actions"><button class="small ghost" data-action="unlock" aria-label="Unlock ${esc(t.title)}">Unlock</button></div>
+  </li>`;
   const icon = t.status === 'done' ? CHECK : t.status === 'skipped' ? DASH : t.status === 'waiting' ? CLOCK : '';
   return `<li class="item status-${t.status}" data-action="open" data-id="${t.id}">
     <button class="status-dot ${t.status}" data-action="${t.status === 'done' ? 'set-todo' : 'set-done'}" data-id="${t.id}" title="${STATUS_LABEL[t.status]} — click to ${t.status === 'done' ? 'reopen' : 'mark done'}" aria-label="${esc(t.title)}: ${STATUS_LABEL[t.status]}">${icon}</button>
@@ -265,15 +281,17 @@ function renderOverview() {
   ${s.overdue.length ? `<section class="card"><h2>Time to chase</h2><p class="muted small">You submitted these a while ago and haven't marked them confirmed.</p>
     <ul class="list">${s.overdue.map(taskItem).join('')}</ul></section>` : ''}
 
+  ${s.lockedCount ? `<section class="card row spread note"><span><strong>${s.freeLeft ? `${s.lockedCount} more items` : `“Do first” is finished. ${s.lockedCount} items to go`}</strong> in the full version, with links, letters and bank statement search.</span><button class="small primary" data-action="unlock">See what's included</button></section>` : ''}
+
   <section class="card">
     <div class="row spread"><h2>Do next</h2><a href="#checklist" class="small">Full checklist →</a></div>
     <p class="muted small">Highest-priority items that aren't waiting on anything else.</p>
-    ${s.next.length ? `<ul class="list">${s.next.map(taskItem).join('')}</ul>` : '<div class="empty">Nothing left to start — great work! Check anything waiting for confirmation.</div>'}
+    ${s.next.length ? `<ul class="list">${s.next.map(taskItem).join('')}</ul>` : s.lockedCount ? '<div class="empty">Nothing free left to start. Check anything waiting for confirmation.</div>' : '<div class="empty">Nothing left to start — great work! Check anything waiting for confirmation.</div>'}
   </section>
 
   ${s.total - s.counts.skipped - s.counts.done < 4 && !s.pendingSuggestions ? '' : `
   <section class="grid grid-2">
-    <div class="card"><h3>Find every account</h3><p class="muted small">Scan Hotmail/Gmail or a bank statement to discover accounts automatically, or tick them off the common list (with direct links).</p><div class="row"><a class="btn small" href="#discover">Open Discover</a><button class="small" data-action="add-common">Common list</button></div></div>
+    <div class="card"><h3>Find every account</h3><p class="muted small">${S.settings.emailScan ? 'Scan Hotmail/Gmail or a bank statement' : 'Upload a bank statement'} to discover accounts automatically, or tick them off the common list (with direct links).</p><div class="row"><a class="btn small" href="#discover">Open Discover</a><button class="small" data-action="add-common">Common list</button></div></div>
     <div class="card"><h3>Never forget to chase</h3><p class="muted small">When you mark something as submitted, a follow-up date is set. Add them to your calendar.</p><a class="btn small" href="/api/calendar.ics">Download calendar (.ics)</a></div>
   </section>`}`;
 }
@@ -322,6 +340,7 @@ function closeDrawer(updateHash = true) {
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#drawer').hidden) closeDrawer(); });
 
 async function openTask(id) {
+  if (S.tasks.find((x) => x.id === id)?.locked) return showUnlock();
   let t;
   try { t = await api('GET', `/api/tasks/${id}`); } catch (e) { return toast(e.message, true); }
   const url = safeUrl(t.url);
@@ -346,6 +365,7 @@ async function openTask(id) {
         ${url ? `<a class="btn small primary" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Open ${esc(new URL(url).hostname.replace(/^www\./, ''))} ↗</a>` : ''}
         <a class="btn small" href="${esc(t.search_url)}" target="_blank" rel="noopener noreferrer">${url ? 'Search for other ways' : 'Find their name-change page'} ↗</a>
       </div>
+      ${url && isGov(new URL(url).hostname) ? `<p class="small muted">Source: ${esc(new URL(url).hostname.replace(/^www\./, ''))}, the official site. Name Change Hub isn't a government service.</p>` : ''}
       ${t.source !== 'manual' ? `<p class="small"><a href="${esc(reportLink(t))}" target="_blank" rel="noopener noreferrer">Link or tip out of date? Report it</a></p>` : ''}
     </div>` : `<div class="card"><h3>How to do it</h3><a class="btn small" href="${esc(t.search_url)}" target="_blank" rel="noopener noreferrer">Find their name-change page ↗</a></div>`}
     <form class="card" id="task-form">
@@ -417,7 +437,7 @@ async function showLetter(btn) {
     const text = (l.subject ? `Subject: ${l.subject}\n\n` : '') + l.body;
     out.innerHTML = `<textarea class="letter" id="letter-text" aria-label="Draft">${esc(text)}</textarea>
       <div class="row"><button class="small" data-action="copy-letter">Copy</button>
-      ${btn.dataset.mode === 'email' ? `<a class="btn small" id="mailto" href="#">Open in email app</a>` : '<button class="small" data-action="print-letter">Print</button>'}</div>
+      ${btn.dataset.mode === 'email' ? `<a class="btn small" id="mailto" href="#">Open in email app</a>` : LOCAL ? '<button class="small" data-action="save-letter">Save letter</button>' : '<button class="small" data-action="print-letter">Print</button>'}</div>
       ${!S.settings.profile.oldName || !S.settings.profile.newName ? '<p class="small muted">Tip: add your names and address in Settings to fill the placeholders.</p>' : ''}`;
     const m = $('#mailto');
     if (m) m.href = `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(l.subject || '')}&body=${encodeURIComponent(l.body)}`;
@@ -430,7 +450,7 @@ async function addCommonList() {
   const cats = Object.entries(S.meta.categories).filter(([k]) => list.some((o) => o.category === k));
   drawerPanel().innerHTML = `
     <div class="row spread"><h1 id="drawer-title">Add from common list</h1><button class="ghost" data-action="close-drawer" aria-label="Close">✕</button></div>
-    <p class="muted small">Tick everywhere she has an account. Each one is added with a direct link to that organisation's name-change page (where they publish one) and what they need.</p>
+    <p class="muted small">Tick everywhere you have an account. Each one is added with a direct link to that organisation's name-change page (where they publish one) and what they need.</p>
     <input id="cl-q" type="search" placeholder="Search, e.g. Monzo, Aviva, Octopus…" aria-label="Search organisations">
     <form id="cl-form">
       ${cats.map(([k, label]) => `<fieldset class="card cl-group" data-cat="${k}"><legend><strong>${esc(label)}</strong></legend>
@@ -458,6 +478,47 @@ async function addCommonList() {
     } catch (err) { toast(err.message, true); }
   });
 }
+
+// ---------- the full version ----------
+function showUnlock() {
+  const p = plan();
+  drawerPanel().innerHTML = `
+    <div class="row spread"><h1 id="drawer-title">${p.unlocked ? 'Full version' : 'Unlock the full version'}</h1><button class="ghost" data-action="close-drawer" aria-label="Close">✕</button></div>
+    ${p.unlocked ? '<div class="card"><p>You have the full version. Thank you!</p><button class="primary" data-action="close-drawer">Carry on</button></div>' : `
+    <div class="card">
+      <ul class="benefits">
+        <li><strong>The whole checklist</strong>: every item after “Do first”, with steps, links and documents needed</li>
+        <li><strong>Letters and emails</strong> filled in with your details</li>
+        <li><strong>Bank statement search</strong> to find accounts in your old name</li>
+        <li><strong>The common list</strong>, your own items, and follow-up dates in your calendar</li>
+      </ul>
+      <p><strong>Pay once.</strong> No subscription.</p>
+      ${p.pending ? '<div class="note small">Your purchase is waiting for approval or payment. The full version unlocks by itself when it goes through.</div>' : ''}
+      <div id="unlock-err"></div>
+      <div class="row"><button class="primary" data-action="buy">${p.price ? `Unlock for ${esc(p.price)}` : 'Unlock'}</button><button class="ghost" data-action="restore-purchase">Restore purchase</button></div>
+      <p class="small muted">Bought it before, or on another phone with the same store account? Use Restore purchase. Your “Do first” items and backups stay free.</p>
+    </div>`}`;
+  $('#drawer').hidden = false;
+}
+async function purchaseAction(el, run) {
+  const err = (m) => { const box = $('#unlock-err'); if (box && !$('#drawer').hidden) box.innerHTML = `<div class="error small">${esc(m)}</div>`; else toast(m, true); };
+  el.disabled = true;
+  try {
+    const result = await run();
+    if (result === 'none') err('No earlier purchase was found on this store account.');
+    else if (result === 'pending') showUnlock();
+    // 'owned' is handled by hub-purchase-changed, which also covers purchases approved later.
+  } catch (e) { if (!e.cancelled) err(e.message); } finally { el.disabled = false; }
+}
+let wasUnlocked = null; // so the thank-you shows once, only when it changes
+window.addEventListener('hub-purchase-changed', () => {
+  if (!S.user) return;
+  const now = plan().unlocked;
+  const changed = wasUnlocked !== null && now !== wasUnlocked;
+  wasUnlocked = now;
+  if (changed) { closeDrawer(); toast(now ? 'Full version unlocked. Thank you!' : 'The full version is no longer active on this store account'); route(); }
+  else if ($('#unlock-err')) showUnlock(); // the price has arrived
+});
 
 function addTaskForm() {
   drawerPanel().innerHTML = `
@@ -533,10 +594,10 @@ async function renderDiscover() {
           <li><strong>Others</strong>: look for “Export”, “Download transactions” or “Statements” and choose CSV (not PDF).</li>
         </ul>
       </details>
-      <form id="csv-form" class="stack">
+      ${locked() ? '<button class="primary" data-action="unlock">Unlock bank statement search</button>' : `<form id="csv-form" class="stack">
         <input type="file" id="csv-file" accept=".csv,text/csv,text/comma-separated-values,application/vnd.ms-excel,text/plain" multiple aria-label="CSV statements">
         <button class="primary" type="submit">Analyse statements</button>
-      </form>
+      </form>`}
       <div id="csv-status"></div>
     </section>
 
@@ -597,7 +658,7 @@ async function renderDiscover() {
     runEmailScan(f);
     e.target.pass.value = '';
   });
-  $('#csv-form').addEventListener('submit', async (e) => {
+  $('#csv-form')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const files = [...$('#csv-file').files];
     if (!files.length) return toast('Choose one or more CSV files first.', true);
@@ -743,6 +804,13 @@ async function renderSettings() {
         <button type="submit">Update password</button>
       </form>
 
+      ${plan().store ? `<div class="card">
+        <h2>Full version</h2>
+        ${plan().early ? '<p class="small">Included: you had the app before it went on sale.</p>'
+          : plan().owned ? '<p class="small">Unlocked. Thank you!</p>'
+          : `<p class="small muted">A one-off purchase unlocks the whole checklist, letters, bank statement search and calendar.</p>
+        <div class="row"><button class="small primary" data-action="unlock">See what's included</button><button class="small ghost" data-action="restore-purchase">Restore purchase</button></div>`}
+      </div>` : ''}
       ${cat ? `<div class="card">
         <h2>Links and tips</h2>
         <p class="small muted">The list of organisations, links and tips is kept up to date centrally, so a changed page gets fixed without an app update. The app downloads the latest signed copy about once a day. Nothing about you or your checklist is sent. Anything you've edited yourself is never overwritten.</p>
@@ -764,6 +832,11 @@ async function renderSettings() {
         <div class="row"><button class="small ghost" data-action="logout">Lock now</button><button class="small ghost danger" data-action="erase">Delete everything from this phone</button></div>`
         : `<div class="row"><a class="btn small" href="/api/export.csv">Export checklist (CSV)</a><button class="small" data-action="restore-defaults">Restore deleted standard items</button><button class="small ghost" data-action="logout">Sign out</button></div>`}
       </div>
+      ${LOCAL ? `<div class="card">
+        <h2>About</h2>
+        <p class="small">${DISCLAIMER} Steps and costs come from the organisations' own pages, linked on each item. Check there before you send documents or pay for anything.</p>
+        <div class="row"><a class="btn small" href="${SITE}privacy/" target="_blank" rel="noopener noreferrer">Privacy policy</a><a class="btn small" href="${esc(supportLink())}" target="_blank" rel="noopener noreferrer">Get help</a></div>
+      </div>` : ''}
     </div>
   </div>`;
 
@@ -820,7 +893,7 @@ document.addEventListener('click', async (e) => {
   if (!a) return;
   e.preventDefault();
   const kind = a.getAttribute('href').endsWith('.ics') ? 'ics' : 'csv';
-  try { const where = await window.LocalHub.download(kind); toast(savedMsg(where)); } catch (err) { toast(err.message, true); }
+  try { const where = await window.LocalHub.download(kind); toast(savedMsg(where)); } catch (err) { if (err.status === 402) showUnlock(); else toast(err.message, true); }
 });
 window.addEventListener('hub-locked', () => { S.user = null; S.bioDeclined = false; boot(); });
 const catalogUpdatedMsg = (r) => `Links and tips updated${r.newItems ? `. ${r.newItems} new item${r.newItems > 1 ? 's' : ''} to look at in Discover` : ''}`;
@@ -828,6 +901,7 @@ window.addEventListener('hub-catalog-updated', (e) => toast(catalogUpdatedMsg(e.
 
 // "Report a broken link": opens a pre-filled email (or a GitHub issue if no address is set). She sees it before sending.
 const REPORT_EMAIL = '';
+const supportLink = () => (REPORT_EMAIL ? `mailto:${REPORT_EMAIL}?subject=${encodeURIComponent('Name Change Hub help')}` : SITE);
 function reportLink(t) {
   const subject = `Broken or out-of-date link: ${t.org || t.title}`;
   const body = `Task: ${t.title}\nOrganisation: ${t.org || '-'}\nLink: ${t.url || '(none)'}\n\nWhat's wrong (page gone, process changed, wrong tip...):\n`;
@@ -860,8 +934,11 @@ document.addEventListener('click', async (e) => {
         return refreshCurrent(id);
       }
       case 'close-drawer': return closeDrawer();
-      case 'add-task': return addTaskForm();
-      case 'add-common': return addCommonList();
+      case 'unlock': return showUnlock();
+      case 'buy': return await purchaseAction(el, () => window.LocalHub.purchase.buy());
+      case 'restore-purchase': return await purchaseAction(el, () => window.LocalHub.purchase.restore());
+      case 'add-task': return locked() ? showUnlock() : addTaskForm();
+      case 'add-common': return locked() ? showUnlock() : addCommonList();
       case 'ms-scan': return runEmailScan({ months: 24 }, '/api/discover/microsoft', '#ms-status');
       case 'ms-disconnect':
         if (!confirm('Disconnect the Microsoft account? Weekly checks for confirmations will stop.')) return;
@@ -869,8 +946,9 @@ document.addEventListener('click', async (e) => {
       case 'delete-task':
         if (!confirm('Delete this item? Use “Skip” instead if it just doesn’t apply.')) return;
         await api('DELETE', `/api/tasks/${id}`); toast('Deleted'); closeDrawer(); return refreshCurrent();
-      case 'letter': return showLetter(el);
+      case 'letter': return locked() ? showUnlock() : showLetter(el);
       case 'copy-letter': await navigator.clipboard.writeText($('#letter-text').value); return toast('Copied');
+      case 'save-letter': return toast(savedMsg(window.LocalHub.saveText('name-change-letter.txt', $('#letter-text').value), 'Letter saved'));
       case 'print-letter': {
         const w = window.open('', '_blank');
         if (!w) return toast('Allow pop-ups to print.', true);
