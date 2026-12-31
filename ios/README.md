@@ -13,6 +13,13 @@ The iPhone app is the same offline phone app as Android (`mobile/` + `public/`),
 The data stays in the app's own storage on the phone, encrypted with her password, exactly as on Android.
 Exports and backups open the share sheet (Save to Files, AirDrop, email).
 
+## The one-off purchase
+
+`NameChangeHub/Store.swift` sells one non-consumable, product ID **`app.namechange.hub.full`** (the same ID as Android). In App Store Connect:
+accept the Paid Apps agreement with bank and tax details, then create the in-app purchase with that exact ID, a price and a
+screenshot, and submit it together with the first version of the app. Until it exists, the app shows the unlock screen without a price.
+Test with a Sandbox Apple Account in TestFlight; nothing is charged. What's free and what's locked is in `mobile/plan.js`.
+
 ## Building on GitHub (no Mac needed)
 
 The **Build iPhone app** workflow (`.github/workflows/ios.yml`) runs on every push and compiles an unsigned build as a check.
@@ -68,8 +75,9 @@ Pick your team under Signing & Capabilities, then run on a phone or Product → 
 
 ## App Store review notes
 
-- Apple can reject apps that are "just a website". This one isn't: it works fully offline, nothing is downloaded, data stays on
-  the device, and it uses Face ID and the share sheet. Say so in the review notes.
+- Apple can reject apps that are "just a website". This one isn't: it works offline, data stays on the
+  device, and it uses Face ID, the share sheet and an in-app purchase. Say so in the review notes, and mention that it downloads
+  a signed list of links (data only, no code) about once a day.
 - Privacy "nutrition label": Data Not Collected.
 - Encryption: `ITSAppUsesNonExemptEncryption` is `false` (only standard encryption to protect the user's own data), so
   TestFlight doesn't ask the export compliance question each time.

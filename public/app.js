@@ -243,9 +243,8 @@ function quickActions(t) {
 
 function taskItem(t) {
   if (t.locked) return `<li class="item locked" data-action="unlock">
-    <span class="status-dot" aria-hidden="true">${LOCK}</span>
+    <button class="status-dot" data-action="unlock" aria-label="${esc(t.title)}: in the full version. Unlock">${LOCK}</button>
     <div><div class="title">${esc(t.title)}</div><div class="meta"><span class="chip">${esc(S.meta.categories[t.category] || t.category)}</span></div></div>
-    <div class="actions"><button class="small ghost" data-action="unlock" aria-label="Unlock ${esc(t.title)}">Unlock</button></div>
   </li>`;
   const icon = t.status === 'done' ? CHECK : t.status === 'skipped' ? DASH : t.status === 'waiting' ? CLOCK : '';
   return `<li class="item status-${t.status}" data-action="open" data-id="${t.id}">
@@ -503,6 +502,7 @@ function showUnlock() {
 async function purchaseAction(el, run) {
   const err = (m) => { const box = $('#unlock-err'); if (box && !$('#drawer').hidden) box.innerHTML = `<div class="error small">${esc(m)}</div>`; else toast(m, true); };
   el.disabled = true;
+  $('#unlock-err')?.replaceChildren();
   try {
     const result = await run();
     if (result === 'none') err('No earlier purchase was found on this store account.');

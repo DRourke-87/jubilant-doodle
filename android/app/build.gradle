@@ -35,5 +35,6 @@ android {
 }
 
 dependencies {
+    implementation platform('org.jetbrains.kotlin:kotlin-bom:1.8.22') // one version of the Kotlin library, which billing brings in
     implementation 'com.android.billingclient:billing:9.2.1' // the one-off purchase (Store.java)
 }

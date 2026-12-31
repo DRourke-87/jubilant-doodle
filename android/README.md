@@ -1,8 +1,8 @@
 # Android app: everything on the phone
 
-The whole Name Change Hub runs inside the app: checklist, links, letters, bank-statement analysis and the database. Nothing is stored on a server or sent anywhere.
+The whole Name Change Hub runs inside the app: checklist, links, letters, bank-statement analysis and the database. None of her details are stored on a server or sent anywhere.
 
-- **Private by design:** the database is encrypted with her password (PBKDF2 → AES-256-GCM) and kept in the app's private storage. The app blocks every network request except its own bundled files. Links to banks, GOV.UK etc. open in the phone's browser. Android cloud backup is switched off for this app, and screenshots / the recent-apps preview are blocked.
+- **Private by design:** the database is encrypted with her password (PBKDF2 → AES-256-GCM) and kept in the app's private storage. The page can load only its own bundled files. The app itself goes online for just two things: the signed links list and Google Play purchases. Links to banks, GOV.UK etc. open in the phone's browser. Android cloud backup is switched off for this app, and screenshots / the recent-apps preview are blocked.
 - **Sign in:** on first launch she chooses a password (8+ characters). The app asks for it again after a restart or 15 minutes in the background.
 - **Fingerprint / face unlock:** offered straight after setup, or in Settings. Her password is encrypted with a key in the Android Keystore that only unlocks after a strong biometric match; the password still works as a fallback. It switches itself off if she changes the password, restores a backup or adds a new fingerprint/face to the phone, and she turns it back on in Settings. Anyone whose fingerprint or face is registered on the phone could open the app.
 - **Forgotten password = data can't be opened.** There is no reset. She can make an encrypted **backup** in Settings → Data (saved to Downloads; copy it to Google Drive or email it to herself) and restore it on a new phone with the same password.
@@ -29,11 +29,21 @@ Play needs an **AAB** signed with your **upload key**, and every upload needs a 
 
 After that, each run of **Actions → Build Android app** produces `name-change-hub-aab-play-store` (the AAB to upload) and an APK, signed with the upload key. The version code is the run number × 10. Without the secrets the build still runs but Play will reject the AAB.
 
-**In Play Console:** create the app, then **Test and release → Testing → Internal testing → Create new release**. Accept **Play App Signing** (Google keeps the app signing key; yours is only the upload key), upload the AAB, add testers' Google accounts, and share the opt-in link. Play Console lists anything else it needs (store listing, Data safety, content rating, privacy policy). For Data safety: the app collects and shares no data; everything stays on the device.
+**In Play Console:** create the app, then **Test and release → Testing → Internal testing → Create new release**. Accept **Play App Signing** (Google keeps the app signing key; yours is only the upload key), upload the AAB, add testers' Google accounts, and share the opt-in link. Play Console lists anything else it needs (store listing, Data safety, content rating, privacy policy). For Data safety: the app itself collects and shares no data; the checklist stays on the device, and Google Play handles the purchase. Privacy policy: https://drourke-87.github.io/jubilant-doodle/privacy/ (`docs/privacy/index.html`).
 
 Keep the keystore file and password safe. If the upload key is lost or leaked, Play Console can reset it (**Setup → App signing**).
 
 Apps installed from Play are signed by Google, so they can't update a sideloaded copy (or the other way round). To switch, save a backup in the app, uninstall, install from Play, then restore the backup.
+
+## The one-off purchase
+
+`Store.java` sells one product, ID **`app.namechange.hub.full`** (the same ID as the iPhone app), through Google Play. In Play Console, set up a
+payments profile, upload a build that contains the billing library, then create a **one-time product** with that exact ID and a price, and
+activate it. Add your own Google account under **Settings → License testing** to buy it without being charged.
+What's free and what's locked is in `mobile/plan.js`.
+
+Checklists created before the app went on sale keep everything unlocked, including after a backup is restored. A new checklist
+in a sideloaded copy can't buy the full version, because Google Play only sells to installs it knows about.
 
 ## Install
 1. Copy the APK to her phone (e.g. email it, or Google Drive) and tap it.

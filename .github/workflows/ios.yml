@@ -34,7 +34,8 @@ jobs:
 
       - name: Select latest Xcode
         run: |
-          XCODE=$(ls /Applications | grep -E "^Xcode_[0-9]" | sort -V | tail -1)
+          # Released versions only (names like Xcode_27.2.0.app), not betas or release candidates.
+          XCODE=$(ls /Applications | grep -E "^Xcode_[0-9.]+\.app$" | sort -V | tail -1)
           echo "Using $XCODE"
           sudo xcode-select -s "/Applications/$XCODE/Contents/Developer"
 
