@@ -41,20 +41,21 @@ import java.util.Map;
 /**
  * Runs the whole Name Change Hub on the phone. The web app is bundled in assets/www and served from a
  * private in-app address; its database lives in this app's private storage, encrypted with her password.
- * The app makes no network requests: anything not from assets/www is blocked, and links to other
- * websites open in the phone's browser instead.
+ * The page can't reach the internet: anything not from assets/www is blocked, and links to other websites open
+ * in the phone's browser. The only network use is the signed links list (fetchCatalog) and Google Play (Store).
  */
 public class MainActivity extends Activity {
     private static final String HOST = "appassets.androidplatform.net";
     private static final String HOME = "https://" + HOST + "/index.html";
     // The only address the app downloads from: the signed list of links and tips (same as CATALOG_URL in src/catalog-format.js).
     // The page can't change it, and nothing about her is sent with the request.
-    private static final String CATALOG_URL = "https://raw.githubusercontent.com/DRourke-87/jubilant-doodle/HEAD/catalog/catalog.json";
+    private static final String CATALOG_URL = "https://name-change-hub.tarnlabs.workers.dev/app/bdd1be2813a2aa44/catalog.json";
     private static final int CATALOG_MAX_BYTES = 2 * 1024 * 1024;
     private static final int FILE_CHOOSER = 1;
     private WebView web;
     private ValueCallback<Uri[]> filePathCallback;
     private Biometrics biometrics;
+    private Store store;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -87,6 +88,7 @@ public class MainActivity extends Activity {
         ws.setAllowContentAccess(false);
         ws.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         biometrics = new Biometrics(this);
+        store = new Store(this, () -> web.evaluateJavascript("window.dispatchEvent(new Event('hub-purchase-changed'))", null));
         web.addJavascriptInterface(new Bridge(), "AndroidBridge");
 
         web.setWebViewClient(new WebViewClient() {
@@ -168,7 +170,7 @@ public class MainActivity extends Activity {
             + JSONObject.quote(value == null ? "" : value) + ")", null));
     }
 
-    /** Lets the web app save files to Downloads and use fingerprint / face unlock. */
+    /** Lets the web app save files to Downloads, use fingerprint / face unlock and buy the full version. */
     private class Bridge {
         @JavascriptInterface public String biometricStatus() { return biometrics.status(); }
         @JavascriptInterface public void biometricDisable() { biometrics.disable(); }
@@ -177,6 +179,23 @@ public class MainActivity extends Activity {
         }
         @JavascriptInterface public void biometricUnlock(String id) {
             runOnUiThread(() -> biometrics.unlock(pw -> reply(id, true, pw), e -> reply(id, false, e)));
+        }
+
+        @JavascriptInterface public String purchaseStatus() { return store.status(); }
+        @JavascriptInterface public void purchaseBuy(String id) {
+            runOnUiThread(() -> store.buy(MainActivity.this, v -> reply(id, true, v), e -> reply(id, false, e)));
+        }
+        /** Google Play's own redeem page. A redeemed code counts as a purchase, which onResume picks up on the way back. */
+        @JavascriptInterface public void purchaseRedeem(String id) {
+            runOnUiThread(() -> {
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/redeem")));
+                    reply(id, true, "opened");
+                } catch (Exception e) { reply(id, false, "Open the Play Store app, tap your picture, then Payments & subscriptions > Redeem code."); }
+            });
+        }
+        @JavascriptInterface public void purchaseRestore(String id) {
+            runOnUiThread(() -> store.restore(v -> reply(id, true, v), e -> reply(id, false, e)));
         }
 
         @JavascriptInterface public void fetchCatalog(String id) {
@@ -221,6 +240,8 @@ public class MainActivity extends Activity {
         }
     }
 
+    @Override protected void onResume() { super.onResume(); store.refresh(); }
+    @Override protected void onDestroy() { store.close(); super.onDestroy(); }
     @Override protected void onSaveInstanceState(Bundle out) { super.onSaveInstanceState(out); web.saveState(out); }
 
     @Override protected void onActivityResult(int req, int res, Intent data) {

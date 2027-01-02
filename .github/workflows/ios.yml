@@ -1,6 +1,7 @@
 name: Build iPhone app
 
-# Every push: compiles the app (unsigned) so mistakes show up early.
+# Pushes that touch the iPhone code: compiles the app (unsigned) so mistakes show up early. Mac minutes cost about
+# ten times Linux ones in a private repo, so changes to the shared web code are only checked by the Android build.
 # Run it by hand (Actions → Build iPhone app → Run workflow) or push a v* tag to sign it,
 # upload it to TestFlight and keep the .ipa as an artifact.
 #
@@ -21,20 +22,21 @@ on:
   push:
     branches: ['**']
     tags: ['v*']
-    paths: ['ios/**', 'mobile/**', 'public/**', 'src/**', 'package*.json', '.github/workflows/ios.yml']
+    paths: ['ios/**', 'mobile/build.mjs', 'package*.json', '.github/workflows/ios.yml']
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: xcode-27 # Apple requires the iOS 27 SDK from April 2027
     steps:
       - uses: actions/checkout@v4
 
       - name: Select latest Xcode
         run: |
-          XCODE=$(ls /Applications | grep -E "^Xcode_[0-9]" | sort -V | tail -1)
+          # Released versions only (names like Xcode_27.2.0.app), not betas or release candidates.
+          XCODE=$(ls /Applications | grep -E "^Xcode_[0-9.]+\.app$" | sort -V | tail -1)
           echo "Using $XCODE"
           sudo xcode-select -s "/Applications/$XCODE/Contents/Developer"
 

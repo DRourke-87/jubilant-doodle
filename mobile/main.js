@@ -10,6 +10,7 @@ import { activateCatalog, checkForUpdate, checkDue, catalogInfo } from '../src/c
 import { listSuggestions, acceptSuggestion, dismissSuggestion, restoreSuggestion } from '../src/discovery/suggest.js';
 import { extractTransactions, analyseTransactions } from '../src/discovery/bank.js';
 import { profile, templateLetter, calendarIcs } from '../src/automation.js';
+import { exportRows, isFree, isPaidCall, planFor, preview, previewSummary, stripLocked, LOCKED_MESSAGE } from './plan.js';
 
 const SQL = initSqlJs({ locateFile: () => 'sql-wasm.wasm' });
 const MIN_PW = 8;
@@ -37,6 +38,7 @@ async function unlockWith(password) {
   }
   failures = 0;
   openDb(await SQL, bytes);
+  noteEarlyAccess();
   activateCatalog(getSetting('country', 'UK'));
   await persist();
   setTimeout(autoCatalogCheck, 2000);
@@ -65,6 +67,28 @@ function autoCatalogCheck() {
 
 function lockNow() { closeDb(); vault.lock(); }
 
+// ---------- the full version (one-off purchase) ----------
+// Checklists from copies of the app that had no purchase have no 'plan' setting (see planFor).
+function noteEarlyAccess() {
+  if (!getSetting('plan')) setSetting('plan', planFor(db.prepare('SELECT MIN(created_at) AS at FROM users').get()?.at));
+}
+const purchase = {
+  status() {
+    const early = isOpen() && getSetting('plan') === 'early';
+    if (!bridge()?.purchaseStatus) return { unlocked: true, early, store: false }; // plain browser (testing, previews)
+    let s = {};
+    try { s = JSON.parse(bridge().purchaseStatus()); } catch { /* treated as not bought */ }
+    return { unlocked: !!s.owned || early, early, store: true, owned: !!s.owned, pending: !!s.pending, available: !!s.available, price: String(s.price || '') };
+  },
+  // Both resolve to 'owned', 'pending' (waiting for approval or payment) or 'none' (nothing to restore).
+  buy: () => nativeCall('purchaseBuy'),
+  restore: () => nativeCall('purchaseRestore'),
+  // Free codes are the stores' own: this only opens Apple's or Google's redeem screen. The unlock then arrives as a purchase.
+  redeem: () => nativeCall('purchaseRedeem'),
+};
+const full = () => purchase.status().unlocked;
+const needFull = (task) => { if (!full() && !(task && isFree(task))) fail(402, LOCKED_MESSAGE); };
+
 const routes = [
   ['GET', '/api/state', async () => ({ needsSetup: !(await vault.hasVault()), user: user(), local: true })],
   ['POST', '/api/setup', async (b) => {
@@ -76,6 +100,7 @@ const routes = [
     tx(() => {
       db.prepare('INSERT INTO users (email, name, pw_hash) VALUES (?, ?, ?)').run('', String(b.name).trim(), 'device');
       setSetting('country', c);
+      setSetting('plan', 'standard');
       setSetting('profile', { ...profile(), ...cleanProfile(b.profile || {}) });
     });
     seedTemplates(c);
@@ -108,8 +133,8 @@ const routes = [
     if (b.country && ['UK', 'US'].includes(b.country) && b.country !== getSetting('country', 'UK')) { setSetting('country', b.country); seedTemplates(b.country); }
     return { ok: true };
   }],
-  ['GET', '/api/summary', async () => summary()],
-  ['GET', '/api/tasks', async () => listTasks()],
+  ['GET', '/api/summary', async () => (full() ? summary() : previewSummary(summary(), listTasks()))],
+  ['GET', '/api/tasks', async () => (full() ? listTasks() : listTasks().map(preview))],
   ['POST', '/api/tasks', async (b, u) => { try { return getTask(createTask(b, u.id)); } catch (e) { fail(400, e.message); } }],
   ['GET', '/api/directory', async () => directoryWithStatus()],
   ['GET', '/api/catalog', async () => catalogInfo()],
@@ -121,9 +146,9 @@ const routes = [
     const t = getTask(Number(p.id)); if (!t) fail(404, 'Not found');
     return templateLetter(t, q.get('mode') === 'letter' ? 'letter' : 'email');
   }],
-  ['GET', '/api/tasks/:id', async (b, u, p) => getTask(Number(p.id)) || fail(404, 'Not found')],
-  ['PATCH', '/api/tasks/:id', async (b, u, p) => updateTask(Number(p.id), b, u.id) || fail(404, 'Not found')],
-  ['DELETE', '/api/tasks/:id', async (b, u, p) => ({ ok: deleteTask(Number(p.id)) })],
+  ['GET', '/api/tasks/:id', async (b, u, p) => { const t = getTask(Number(p.id)) || fail(404, 'Not found'); needFull(t); return t; }],
+  ['PATCH', '/api/tasks/:id', async (b, u, p) => { needFull(getTask(Number(p.id)) || fail(404, 'Not found')); return updateTask(Number(p.id), b, u.id); }],
+  ['DELETE', '/api/tasks/:id', async (b, u, p) => { needFull(getTask(Number(p.id)) || fail(404, 'Not found')); return { ok: deleteTask(Number(p.id)) }; }],
   ['GET', '/api/suggestions', async (b, u, p, q) => listSuggestions(['pending', 'dismissed', 'accepted'].includes(q.get('status')) ? q.get('status') : 'pending')],
   ['POST', '/api/suggestions/accept-many', async (b, u) => ({ accepted: (Array.isArray(b.ids) ? b.ids : []).map((id) => acceptSuggestion(Number(id), u.id)).filter(Boolean).length })],
   ['POST', '/api/suggestions/:id/accept', async (b, u, p) => { const id = acceptSuggestion(Number(p.id), u.id, b); return id ? { taskId: id } : fail(400, 'Suggestion is not pending.'); }],
@@ -160,6 +185,7 @@ async function handle(method, url, body) {
     if (!r) fail(404, 'Not found');
     const me = user();
     if (!OPEN.has(u.pathname) && !me) fail(401, 'Please sign in.');
+    if (isPaidCall(method, u.pathname)) needFull();
     const data = await r.fn(body || {}, me, r.params, u.searchParams);
     if (method !== 'GET' && !OPEN.has(u.pathname) && isOpen()) await persist();
     return { status: 200, data };
@@ -187,16 +213,22 @@ function saveFile(name, mime, text) {
   return 'Downloads';
 }
 
+async function strippedCopy() {
+  const copy = new (await SQL).Database(exportDb());
+  try { stripLocked(copy); return copy.export(); } finally { copy.close(); }
+}
+
 async function download(kind) {
   if (!user()) fail(401, 'Please sign in.');
   const stamp = new Date().toISOString().slice(0, 10);
   if (kind === 'csv') {
     const cols = ['title', 'org', 'category', 'priority', 'status', 'follow_up', 'submitted_at', 'completed_at', 'skip_reason', 'reference', 'notes', 'url'];
     const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-    return saveFile(`name-change-tracker-${stamp}.csv`, 'text/csv', [cols.join(','), ...listTasks().map((t) => cols.map((c) => esc(t[c])).join(','))].join('\n'));
+    return saveFile(`name-change-tracker-${stamp}.csv`, 'text/csv', [cols.join(','), ...(full() ? listTasks() : exportRows(listTasks())).map((t) => cols.map((c) => esc(t[c])).join(','))].join('\n'));
   }
+  if (kind === 'ics') needFull();
   if (kind === 'ics') return saveFile('name-change-follow-ups.ics', 'text/calendar', calendarIcs('Name Change Hub app'));
-  if (kind === 'backup') { await saving; return saveFile(`name-change-backup-${stamp}.nchub`, 'application/octet-stream', await vault.backupText()); }
+  if (kind === 'backup') { await saving; return saveFile(`name-change-backup-${stamp}.nchub`, 'application/octet-stream', await vault.backupText(full() ? null : await strippedCopy())); }
   fail(400, 'Unknown export');
 }
 
@@ -204,6 +236,8 @@ async function restore(text, password) {
   const bytes = await vault.restoreFromBackup(text, password);
   closeDb();
   openDb(await SQL, bytes);
+  noteEarlyAccess();
+  activateCatalog(getSetting('country', 'UK')); // also puts back what a free version's backup leaves out
   await persist();
   biometric.disable(); // the backup may use a different password
 }
@@ -256,4 +290,6 @@ document.addEventListener('visibilitychange', () => {
   autoCatalogCheck();
 });
 
-window.LocalHub = { ready: SQL.then(() => true), handle, download, restore, erase, biometric, minPassword: MIN_PW };
+const saveText = (name, text) => saveFile(name, 'text/plain', text);
+
+window.LocalHub = { ready: SQL.then(() => true), handle, download, saveText, restore, erase, biometric, purchase, minPassword: MIN_PW };

@@ -6,7 +6,7 @@
 import { CATEGORIES, PRIORITIES } from './catalog.js';
 
 /** Where the app looks for updates. Android (MainActivity.java) and iOS (WebViewController.swift) hard-code the same address. */
-export const CATALOG_URL = 'https://raw.githubusercontent.com/DRourke-87/jubilant-doodle/HEAD/catalog/catalog.json';
+export const CATALOG_URL = 'https://name-change-hub.tarnlabs.workers.dev/app/bdd1be2813a2aa44/catalog.json';
 
 /** Only lists signed with the matching private key (kept off GitHub) are accepted. */
 export const CATALOG_PUBLIC_KEY = { kty: 'EC', crv: 'P-256', x: 'Be6PMZgrqsbX5HNGDYthABa8qQVqw_AHiIW0nc1fHIo', y: 'xsx_1AVIt6-VNPt0HEjdsy5N3y7YUdvvc5jQU4ZQT7M' };

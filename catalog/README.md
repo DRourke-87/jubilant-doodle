@@ -4,18 +4,30 @@
 **Settings → Links and tips → Check now**). It holds the checklist items, organisations, direct links and tips.
 Apps only accept it if it's signed with the catalog signing key, so nobody else can push links to them.
 
-The address is fixed in three places, all the same:
-`https://raw.githubusercontent.com/DRourke-87/jubilant-doodle/HEAD/catalog/catalog.json`
-(`src/catalog-format.js`, `MainActivity.java`, `WebViewController.swift`). `HEAD` means the repo's default branch.
-Renaming the repository or making it private breaks updates for apps already installed, so move the file
-somewhere else (and release an app update pointing there) before doing either.
+Cloudflare serves it, from the same free project as the website. The address is fixed in three places, all the same:
+`https://name-change-hub.tarnlabs.workers.dev/app/bdd1be2813a2aa44/catalog.json`
+(`src/catalog-format.js`, `MainActivity.java`, `WebViewController.swift`). `SITE` in `public/app.js` holds the website's address.
+`test/hosting.test.js` fails if they drift apart.
+
+**Once the app is on sale, keep this address working for good.** Installed apps only look here. To move to another
+address (for example your own domain), add the new one in Cloudflare, release an app update that uses it, and leave the
+old one switched on. Changing the Worker's name or the account's workers.dev subdomain turns the old address off.
+
+The repository can be private: nothing the apps use comes from GitHub. The list is unlinked and hidden from search
+engines, but it isn't secret, because the apps have to be able to fetch it without signing in.
+
+## How Cloudflare publishes it
+
+Every push to the default branch makes Cloudflare run `wrangler.jsonc`: `scripts/build-site.mjs` copies `docs/` (the website)
+and this list into `dist-site/`, and only that folder goes online. A list with a bad signature stops the publish.
+`npm run check-live` checks that the live list and pages work.
 
 ## Fixing a link or tip
 
 1. Edit `src/catalog.js` (the `LINKS` table for organisations, the `UK` / `US` lists for checklist items).
 2. Publish:
    - **On GitHub:** if the `CATALOG_SIGNING_KEY` secret is set, pushing the edit is enough. The **Publish links and tips**
-     workflow signs it and commits `catalog.json`. You can even edit `src/catalog.js` in the browser on github.com.
+     workflow signs it, commits `catalog.json`, and checks that Cloudflare has put it live. You can even edit `src/catalog.js` in the browser on github.com.
    - **On your computer:** `npm run catalog:publish -- --key /path/to/catalog-signing-key.pem`, then commit and push
      `catalog/catalog.json` and `src/catalog-version.js`.
 3. Apps pick it up within a day.
@@ -48,6 +60,6 @@ and the few sites that refuse automated checks (open those by hand now and then)
 
 ## Reports from users
 
-Each item from the list has a "Link or tip out of date? Report it" link. It opens a pre-filled GitHub issue
-(labelled `broken-link`). To get reports by email instead, set `REPORT_EMAIL` in `public/app.js`; most customers
-won't have a GitHub account, so an email address is better before launch.
+Each item from the list has a "Link or tip out of date? Report it" link. It opens the website's help page
+(`docs/support/index.html`), which starts an email with the item and link filled in. "Get help" in Settings opens the same page.
+To change the support address, edit it there (and on the home page, `docs/index.html`); no app update is needed.

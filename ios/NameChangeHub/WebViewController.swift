@@ -12,11 +12,12 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
     private static let external: Set<String> = ["http", "https", "mailto", "tel"]
     /// The only address the app downloads from: the signed list of links and tips (same as CATALOG_URL in src/catalog-format.js).
     /// The page can't change it, and nothing about her is sent with the request.
-    private static let catalogURL = URL(string: "https://raw.githubusercontent.com/DRourke-87/jubilant-doodle/HEAD/catalog/catalog.json")!
+    private static let catalogURL = URL(string: "https://name-change-hub.tarnlabs.workers.dev/app/bdd1be2813a2aa44/catalog.json")!
     private static let catalogMaxBytes = 2 * 1024 * 1024
 
     private var web: WKWebView!
     private let faceID = FaceID()
+    private let store = Store()
 
     override func loadView() {
         let config = WKWebViewConfiguration()
@@ -42,6 +43,8 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
     override func viewDidLoad() {
         super.viewDidLoad()
         web.load(URLRequest(url: Self.home))
+        store.onChange = { [weak self] in self?.pushStoreStatus() }
+        store.start()
         // Face ID may have been set up or removed in Settings while the app was in the background.
         NotificationCenter.default.addObserver(self, selector: #selector(pushStatus),
                                                name: UIApplication.willEnterForegroundNotification, object: nil)
@@ -56,15 +59,21 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         (() => {
           const post = (m) => window.webkit.messageHandlers.hub.postMessage(m);
           let status = \(faceID.statusJSON());
+          let store = \(store.statusJSON());
           window.HubBridge = {
             platform: 'ios',
             biometricStatus: () => JSON.stringify(status),
             biometricEnable: (id, password) => post({ cmd: 'bioEnable', id: String(id), password: String(password) }),
             biometricUnlock: (id) => post({ cmd: 'bioUnlock', id: String(id) }),
             biometricDisable: () => { status = Object.assign({}, status, { enabled: false }); post({ cmd: 'bioDisable' }); },
+            purchaseStatus: () => JSON.stringify(store),
+            purchaseBuy: (id) => post({ cmd: 'buy', id: String(id) }),
+            purchaseRedeem: (id) => post({ cmd: 'redeem', id: String(id) }),
+            purchaseRestore: (id) => post({ cmd: 'restore', id: String(id) }),
             fetchCatalog: (id) => post({ cmd: 'fetchCatalog', id: String(id) }),
             saveFile: (name, mime, base64) => { post({ cmd: 'save', name: String(name), mime: String(mime), data: String(base64) }); return 'share'; },
             _setStatus: (s) => { status = s; },
+            _setStore: (s) => { store = s; window.dispatchEvent(new Event('hub-purchase-changed')); },
           };
         })();
         """
@@ -81,6 +90,12 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
             faceID.unlock { [weak self] in self?.reply(id, $0) }
         case "bioDisable":
             faceID.disable()
+        case "buy":
+            Task { reply(id, (await store.buy()).mapError { FaceID.Failure(message: $0.message) }) }
+        case "redeem":
+            Task { reply(id, (await store.redeem(in: view.window?.windowScene)).mapError { FaceID.Failure(message: $0.message) }) }
+        case "restore":
+            Task { reply(id, (await store.restore()).mapError { FaceID.Failure(message: $0.message) }) }
         case "fetchCatalog":
             fetchCatalog(id)
         case "save":
@@ -90,7 +105,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         }
     }
 
-    /// Answers a pending Face ID request in the page: window.__hubBio(id, ok, value).
+    /// Answers a pending request (Face ID, purchase, download) in the page: window.__hubBio(id, ok, value).
     private func reply(_ id: String, _ result: Result<String, FaceID.Failure>) {
         pushStatus()
         let ok: Bool, value: String
@@ -124,6 +139,10 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
 
     @objc private func pushStatus() {
         web.evaluateJavaScript("window.HubBridge && window.HubBridge._setStatus(\(faceID.statusJSON()))", completionHandler: nil)
+    }
+
+    private func pushStoreStatus() {
+        web.evaluateJavaScript("window.HubBridge && window.HubBridge._setStore(\(store.statusJSON()))", completionHandler: nil)
     }
 
     private static func js(_ s: String) -> String {
