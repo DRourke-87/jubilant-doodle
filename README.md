@@ -61,6 +61,10 @@ Open the site and create the first account. Then go to **Settings → People** a
 
 The whole site can also run on one phone as an Android app, with the database kept on the device and encrypted with her password. See [android/README.md](android/README.md). It skips the server-only features (email scanning, Open Banking, emailed digests and AI).
 
+## Public landing page
+
+`docs/` is the app's public website: plain HTML and CSS, no build step. It is hosted on Cloudflare at https://name-change-hub.tarnlabs.workers.dev/, which must publish only the `docs/` folder. It holds no app code or personal data.
+
 ## Deploy it privately
 
 > **Not GitHub Pages.** Pages only serves static files, so it can't run the login, database, email scanning or reminders. Pages sites are also always public. Host it on a server or app platform as below. Keep personal data out of this repository: it lives only in the server's `DATA_DIR`.
