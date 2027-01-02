@@ -63,7 +63,7 @@ The whole site can also run on one phone as an Android app, with the database ke
 
 ## Public landing page
 
-`docs/` is the app's public website: plain HTML and CSS, no build step. It is hosted on Cloudflare, which must publish only the `docs/` folder. It holds no app code or personal data.
+`docs/` is the app's public website: plain HTML and CSS, no build step. It is hosted on Cloudflare at https://name-change-hub.tarnlabs.workers.dev/, which must publish only the `docs/` folder. It holds no app code or personal data.
 
 ## Deploy it privately
 
