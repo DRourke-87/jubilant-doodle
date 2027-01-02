@@ -16,7 +16,7 @@ const LOCAL = !!window.LocalHub;
 // The phone app is free to try; a one-off purchase unlocks the rest (rules in mobile/plan.js).
 const plan = () => (LOCAL ? window.LocalHub.purchase.status() : { unlocked: true, store: false });
 const locked = () => !plan().unlocked;
-const SITE = 'https://drourke-87.github.io/jubilant-doodle/';
+const SITE = 'https://name-change-hub.tarnlabs.workers.dev/';
 const DISCLAIMER = 'Name Change Hub is an independent app. It is not affiliated with, endorsed by or acting for any government body.';
 const isGov = (host) => /(^|\.)(gov\.uk|gov|gov\.scot|gov\.wales|nhs\.uk|parliament\.uk|nidirect\.gov\.uk)$/i.test(host);
 
@@ -899,16 +899,10 @@ window.addEventListener('hub-locked', () => { S.user = null; S.bioDeclined = fal
 const catalogUpdatedMsg = (r) => `Links and tips updated${r.newItems ? `. ${r.newItems} new item${r.newItems > 1 ? 's' : ''} to look at in Discover` : ''}`;
 window.addEventListener('hub-catalog-updated', (e) => toast(catalogUpdatedMsg(e.detail || {})));
 
-// "Report a broken link": opens a pre-filled email (or a GitHub issue if no address is set). She sees it before sending.
-const REPORT_EMAIL = '';
-const supportLink = () => (REPORT_EMAIL ? `mailto:${REPORT_EMAIL}?subject=${encodeURIComponent('Name Change Hub help')}` : SITE);
-function reportLink(t) {
-  const subject = `Broken or out-of-date link: ${t.org || t.title}`;
-  const body = `Task: ${t.title}\nOrganisation: ${t.org || '-'}\nLink: ${t.url || '(none)'}\n\nWhat's wrong (page gone, process changed, wrong tip...):\n`;
-  return REPORT_EMAIL
-    ? `mailto:${REPORT_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
-    : `https://github.com/DRourke-87/jubilant-doodle/issues/new?title=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}&labels=broken-link`;
-}
+// "Report it" and "Get help" open the support page, which holds the email address, so that can change without an app update.
+// The item goes after the #, which browsers don't send to the website.
+const supportLink = () => `${SITE}support/`;
+const reportLink = (t) => `${SITE}support/#${new URLSearchParams({ item: t.org || t.title, link: t.url || '' })}`;
 
 document.addEventListener('click', async (e) => {
   const el = e.target.closest('[data-action]');

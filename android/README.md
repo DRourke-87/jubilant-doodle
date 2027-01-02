@@ -29,7 +29,7 @@ Play needs an **AAB** signed with your **upload key**, and every upload needs a 
 
 After that, each run of **Actions → Build Android app** produces `name-change-hub-aab-play-store` (the AAB to upload) and an APK, signed with the upload key. The version code is the run number × 10. Without the secrets the build still runs but Play will reject the AAB.
 
-**In Play Console:** create the app, then **Test and release → Testing → Internal testing → Create new release**. Accept **Play App Signing** (Google keeps the app signing key; yours is only the upload key), upload the AAB, add testers' Google accounts, and share the opt-in link. Play Console lists anything else it needs (store listing, Data safety, content rating, privacy policy). For Data safety: the app itself collects and shares no data; the checklist stays on the device, and Google Play handles the purchase. Privacy policy: https://drourke-87.github.io/jubilant-doodle/privacy/ (`docs/privacy/index.html`).
+**In Play Console:** create the app, then **Test and release → Testing → Internal testing → Create new release**. Accept **Play App Signing** (Google keeps the app signing key; yours is only the upload key), upload the AAB, add testers' Google accounts, and share the opt-in link. Play Console lists anything else it needs (store listing, Data safety, content rating, privacy policy). For Data safety: the app itself collects and shares no data; the checklist stays on the device, and Google Play handles the purchase. Privacy policy: https://name-change-hub.tarnlabs.workers.dev/privacy/ (`docs/privacy/index.html`).
 
 Keep the keystore file and password safe. If the upload key is lost or leaked, Play Console can reset it (**Setup → App signing**).
 

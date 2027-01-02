@@ -1,0 +1,11 @@
+// Cloudflare hosting for the website and the links list the apps download. No Worker code, just files.
+// Cloudflare builds and publishes this on every push to the default branch. See catalog/README.md.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "name-change-hub", // part of the web address, so don't change it
+  "compatibility_date": "2026-12-01",
+  "build": { "command": "node scripts/build-site.mjs" },
+  "assets": { "directory": "./dist-site" },
+  "workers_dev": true,
+  "preview_urls": false
+}

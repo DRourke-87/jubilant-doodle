@@ -12,7 +12,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
     private static let external: Set<String> = ["http", "https", "mailto", "tel"]
     /// The only address the app downloads from: the signed list of links and tips (same as CATALOG_URL in src/catalog-format.js).
     /// The page can't change it, and nothing about her is sent with the request.
-    private static let catalogURL = URL(string: "https://raw.githubusercontent.com/DRourke-87/jubilant-doodle/HEAD/catalog/catalog.json")!
+    private static let catalogURL = URL(string: "https://name-change-hub.tarnlabs.workers.dev/app/bdd1be2813a2aa44/catalog.json")!
     private static let catalogMaxBytes = 2 * 1024 * 1024
 
     private var web: WKWebView!

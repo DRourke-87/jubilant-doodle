@@ -49,7 +49,7 @@ public class MainActivity extends Activity {
     private static final String HOME = "https://" + HOST + "/index.html";
     // The only address the app downloads from: the signed list of links and tips (same as CATALOG_URL in src/catalog-format.js).
     // The page can't change it, and nothing about her is sent with the request.
-    private static final String CATALOG_URL = "https://raw.githubusercontent.com/DRourke-87/jubilant-doodle/HEAD/catalog/catalog.json";
+    private static final String CATALOG_URL = "https://name-change-hub.tarnlabs.workers.dev/app/bdd1be2813a2aa44/catalog.json";
     private static final int CATALOG_MAX_BYTES = 2 * 1024 * 1024;
     private static final int FILE_CHOOSER = 1;
     private WebView web;

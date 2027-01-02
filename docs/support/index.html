@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Help – Name Change Hub</title>
+  <meta name="description" content="Get help with Name Change Hub, or report a broken link.">
+  <link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<main class="container">
+  <p><a href="../">Name Change Hub</a></p>
+  <h1>Help</h1>
+  <!-- The one place the support address is set. Apps open this page, so changing it here needs no app update. -->
+  <p id="intro">Email us with a question or a problem, and we'll reply by email.</p>
+  <p><a id="email" href="mailto:littlelakedistrict@gmail.com?subject=Name%20Change%20Hub%20help">littlelakedistrict@gmail.com</a></p>
+  <p>Please don't send passwords, reference numbers or documents. We can't see your checklist, and we can't reset the password you chose for the app.</p>
+  <h2>Bought the full version?</h2>
+  <p>If it's locked after reinstalling or changing phone, open <strong>Settings → Restore purchase</strong>. Use the same Apple or Google account you bought it with. For refunds, ask Apple or Google, who took the payment.</p>
+  <p><a href="../privacy/">Privacy policy</a></p>
+</main>
+<script>
+  // "Report it" in the app opens this page with the item after the #, which browsers don't send to the website.
+  (function () {
+    var q = new URLSearchParams(location.hash.slice(1)), item = (q.get('item') || '').slice(0, 200), link = (q.get('link') || '').slice(0, 1000);
+    if (!item) return;
+    var a = document.getElementById('email');
+    a.href = a.href.split('?')[0] + '?subject=' + encodeURIComponent('Broken or out-of-date link: ' + item)
+      + '&body=' + encodeURIComponent('Item: ' + item + '\nLink: ' + (link || '(none)') + "\n\nWhat's wrong (page gone, process changed, wrong tip...):\n");
+    document.getElementById('intro').textContent = 'To report a problem with "' + item + '", tap the address below. The email is already filled in, so just say what\'s wrong.';
+  })();
+</script>
+</body>
+</html>

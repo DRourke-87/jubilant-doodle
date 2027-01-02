@@ -1,5 +1,7 @@
 node_modules/
 data/
+dist-site/
+.wrangler/
 .env
 # iPhone build outputs (made by mobile/build.mjs and XcodeGen)
 ios/www/

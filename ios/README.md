@@ -29,7 +29,7 @@ purchase approved. Before launch, testers use TestFlight, where purchases are fr
 
 ## Building on GitHub (no Mac needed)
 
-The **Build iPhone app** workflow (`.github/workflows/ios.yml`) runs on every push and compiles an unsigned build as a check.
+The **Build iPhone app** workflow (`.github/workflows/ios.yml`) runs on pushes that touch the iPhone code and compiles an unsigned build as a check.
 Run it by hand (Actions → Build iPhone app → Run workflow), or push a tag like `v2.4.0`, to sign it and upload it to TestFlight.
 
 ### One-off setup

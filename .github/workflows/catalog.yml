@@ -1,7 +1,7 @@
 name: Publish links and tips
 
 # When src/catalog.js changes (e.g. edited on github.com), sign it and commit catalog/catalog.json,
-# which every installed app downloads within a day. Needs the CATALOG_SIGNING_KEY secret (the .pem's contents).
+# then Cloudflare publishes it and every installed app downloads it within a day. Needs the CATALOG_SIGNING_KEY secret (the .pem's contents).
 # Without the secret, publish from your own computer instead: npm run catalog:publish -- --key <file>
 on:
   workflow_dispatch:
@@ -33,3 +33,6 @@ jobs:
           git add catalog/catalog.json src/catalog-version.js
           git commit -m "Publish updated links and tips"
           git push
+      - name: Check the live list matches
+        if: github.ref_name == github.event.repository.default_branch
+        run: node scripts/check-live.mjs --wait
