@@ -63,7 +63,7 @@ The whole site can also run on one phone as an Android app, with the database ke
 
 ## Public landing page
 
-`docs/` is the app's public website: plain HTML and CSS, no build step. GitHub Pages serves it at https://drourke-87.github.io/jubilant-doodle/ (repo **Settings → Pages → Deploy from a branch**, default branch, `/docs`). It holds no app code or personal data, and it doesn't affect `catalog/catalog.json`, which apps download from a different address.
+`docs/` is the app's public website: plain HTML and CSS, no build step. It is hosted on Cloudflare, which must publish only the `docs/` folder. It holds no app code or personal data.
 
 ## Deploy it privately
 
