@@ -494,7 +494,7 @@ function showUnlock() {
       <p><strong>Pay once.</strong> No subscription.</p>
       ${p.pending ? '<div class="note small">Your purchase is waiting for approval or payment. The full version unlocks by itself when it goes through.</div>' : ''}
       <div id="unlock-err"></div>
-      <div class="row"><button class="primary" data-action="buy">${p.price ? `Unlock for ${esc(p.price)}` : 'Unlock'}</button><button class="ghost" data-action="restore-purchase">Restore purchase</button></div>
+      <div class="row"><button class="primary" data-action="buy">${p.price ? `Unlock for ${esc(p.price)}` : 'Unlock'}</button><button class="ghost" data-action="restore-purchase">Restore purchase</button><button class="ghost" data-action="redeem-code">Have a code?</button></div>
       <p class="small muted">Bought it before, or on another phone with the same store account? Use Restore purchase. Your “Do first” items and backups stay free.</p>
     </div>`}`;
   $('#drawer').hidden = false;
@@ -936,6 +936,7 @@ document.addEventListener('click', async (e) => {
       case 'close-drawer': return closeDrawer();
       case 'unlock': return showUnlock();
       case 'buy': return await purchaseAction(el, () => window.LocalHub.purchase.buy());
+      case 'redeem-code': return await purchaseAction(el, () => window.LocalHub.purchase.redeem());
       case 'restore-purchase': return await purchaseAction(el, () => window.LocalHub.purchase.restore());
       case 'add-task': return locked() ? showUnlock() : addTaskForm();
       case 'add-common': return locked() ? showUnlock() : addCommonList();

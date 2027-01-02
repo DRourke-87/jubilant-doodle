@@ -81,6 +81,8 @@ const purchase = {
   // Both resolve to 'owned', 'pending' (waiting for approval or payment) or 'none' (nothing to restore).
   buy: () => nativeCall('purchaseBuy'),
   restore: () => nativeCall('purchaseRestore'),
+  // Free codes are the stores' own: this only opens Apple's or Google's redeem screen. The unlock then arrives as a purchase.
+  redeem: () => nativeCall('purchaseRedeem'),
 };
 const full = () => purchase.status().unlocked;
 const needFull = (task) => { if (!full() && !(task && isFree(task))) fail(402, LOCKED_MESSAGE); };

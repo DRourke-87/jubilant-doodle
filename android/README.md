@@ -42,6 +42,9 @@ payments profile, upload a build that contains the billing library, then create 
 activate it. Add your own Google account under **Settings → License testing** to buy it without being charged.
 What's free and what's locked is in `mobile/plan.js`.
 
+**Free codes:** the unlock screen's **Have a code?** button opens Google Play's own redeem page. Make the codes in Play Console's promotions
+page as one-time-use promo codes for this product: up to 500 a quarter, each used once. Google's reusable custom codes only work for subscriptions.
+
 Checklists created before the app went on sale keep everything unlocked, including after a backup is restored. A new checklist
 in a sideloaded copy can't buy the full version, because Google Play only sells to installs it knows about.
 

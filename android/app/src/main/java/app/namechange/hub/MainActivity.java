@@ -185,6 +185,15 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void purchaseBuy(String id) {
             runOnUiThread(() -> store.buy(MainActivity.this, v -> reply(id, true, v), e -> reply(id, false, e)));
         }
+        /** Google Play's own redeem page. A redeemed code counts as a purchase, which onResume picks up on the way back. */
+        @JavascriptInterface public void purchaseRedeem(String id) {
+            runOnUiThread(() -> {
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/redeem")));
+                    reply(id, true, "opened");
+                } catch (Exception e) { reply(id, false, "Open the Play Store app, tap your picture, then Payments & subscriptions > Redeem code."); }
+            });
+        }
         @JavascriptInterface public void purchaseRestore(String id) {
             runOnUiThread(() -> store.restore(v -> reply(id, true, v), e -> reply(id, false, e)));
         }

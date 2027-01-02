@@ -68,6 +68,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
             biometricDisable: () => { status = Object.assign({}, status, { enabled: false }); post({ cmd: 'bioDisable' }); },
             purchaseStatus: () => JSON.stringify(store),
             purchaseBuy: (id) => post({ cmd: 'buy', id: String(id) }),
+            purchaseRedeem: (id) => post({ cmd: 'redeem', id: String(id) }),
             purchaseRestore: (id) => post({ cmd: 'restore', id: String(id) }),
             fetchCatalog: (id) => post({ cmd: 'fetchCatalog', id: String(id) }),
             saveFile: (name, mime, base64) => { post({ cmd: 'save', name: String(name), mime: String(mime), data: String(base64) }); return 'share'; },
@@ -91,6 +92,8 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
             faceID.disable()
         case "buy":
             Task { reply(id, (await store.buy()).mapError { FaceID.Failure(message: $0.message) }) }
+        case "redeem":
+            Task { reply(id, (await store.redeem(in: view.window?.windowScene)).mapError { FaceID.Failure(message: $0.message) }) }
         case "restore":
             Task { reply(id, (await store.restore()).mapError { FaceID.Failure(message: $0.message) }) }
         case "fetchCatalog":

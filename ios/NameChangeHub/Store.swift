@@ -1,5 +1,6 @@
 import Foundation
 import StoreKit
+import UIKit
 
 /// The one-off "full version" purchase, through the App Store. Apple keeps the record of who bought it;
 /// this remembers the last answer so the right screens show straight away, including offline.
@@ -92,6 +93,19 @@ final class Store {
         } catch {
             return .failure(Failure(message: "The App Store couldn't complete the purchase. Please try again."))
         }
+    }
+
+    /// Shows Apple's own sheet for App Store offer codes. A redeemed code arrives as a normal purchase.
+    func redeem(in scene: UIWindowScene?) async -> Result<String, Failure> {
+        guard #available(iOS 16.3, *), let scene else {
+            return .failure(Failure(message: "Codes need iOS 16.3 or later. Update your iPhone in Settings, then try again."))
+        }
+        do { try await AppStore.presentOfferCodeRedeemSheet(in: scene) } catch {
+            return .failure(Failure(message: Self.noStore))
+        }
+        await checkOwned()
+        onChange()
+        return .success("opened")
     }
 
     /// Asks Apple again (may show an Apple Account sign-in). Answers "owned", "pending" or "none".

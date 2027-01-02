@@ -20,6 +20,13 @@ accept the Paid Apps agreement with bank and tax details, then create the in-app
 screenshot, and submit it together with the first version of the app. Until it exists, the app shows the unlock screen without a price.
 Test with a Sandbox Apple Account in TestFlight; nothing is charged. What's free and what's locked is in `mobile/plan.js`.
 
+### Free codes
+
+The unlock screen's **Have a code?** button opens Apple's own redeem sheet (iOS 16.3 or later). Apple doesn't allow an app to have its own unlock codes
+(guideline 3.1.1), so use **offer codes**: App Store Connect → the in-app purchase → Offer Codes → Create Offer → Free Offer.
+A custom code is one word many people can use; one-time codes come in batches of at least 500. Both need the app to be live and the
+purchase approved. Before launch, testers use TestFlight, where purchases are free, or sandbox codes.
+
 ## Building on GitHub (no Mac needed)
 
 The **Build iPhone app** workflow (`.github/workflows/ios.yml`) runs on every push and compiles an unsigned build as a check.
