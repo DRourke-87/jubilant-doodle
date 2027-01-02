@@ -1,16 +1,15 @@
 // What the free download includes and what the one-off purchase unlocks.
-// Free: setup, the "Do first" checklist items, backup/restore, settings and exporting your own checklist.
+// Free: setup, the items in FREE, settings, backup/restore and exporting your own entries.
 // The purchase itself belongs to the app store account, so it lives in the native code (Store.java / Store.swift).
-import { TEMPLATES } from '../src/catalog.js';
-
 export const LOCKED_MESSAGE = 'This is part of the full version.';
 
-/** "Do first" standard items are free. Judged by the standard list, not by the editable priority on the task. */
-export function isFree(task) {
-  if (!task.template_key) return false;
-  const standard = Object.values(TEMPLATES).flat().find((t) => t.key === task.template_key);
-  return (standard || task).priority === 'critical';
-}
+/** The only free checklist items: order certificates, check travel (UK list only), passport and driving licence. */
+export const FREE = ['uk-cert', 'uk-travel', 'uk-passport', 'uk-dvla', 'us-cert', 'us-passport', 'us-dmv'];
+export const isFree = (task) => FREE.includes(task.template_key);
+
+/** Checklists made before the app was sold (early testers) keep everything. Later ones from an old copy of the app don't. */
+const ON_SALE = '2027-01-03';
+export const planFor = (createdAt) => (createdAt && createdAt < ON_SALE ? 'early' : 'standard');
 
 /** What a locked item shows: enough to see what's there, without the steps, links or anything typed into it. */
 export function preview(t) {
@@ -21,13 +20,38 @@ export function preview(t) {
   };
 }
 
+/**
+ * The spreadsheet export in the free version: free items, plus anything the person entered themselves
+ * (for example before a refund). Never the titles, links or steps of locked standard items they haven't used.
+ */
+export function exportRows(tasks) {
+  return tasks.flatMap((t) => {
+    if (isFree(t)) return [t];
+    const own = t.source === 'manual' || t.status !== 'todo' || t.notes || t.reference || t.contact || t.follow_up;
+    if (!own) return [];
+    const typedLink = t.source === 'manual' || String(t.edited || '').split(',').includes('url');
+    return [{ ...t, url: typedLink ? t.url : '' }];
+  });
+}
+
+/** A free version's backup leaves out the built-in text of locked items. Restoring puts it back from the app's own list. */
+export function stripLocked(db) {
+  const keys = FREE.map((k) => `'${k}'`).join(',');
+  for (const f of ['url', 'how', 'docs', 'cost']) {
+    db.exec(`UPDATE tasks SET ${f} = '' WHERE template_key IS NOT NULL AND template_key NOT IN (${keys}) AND instr(edited, '${f}') = 0`);
+  }
+  db.exec("DELETE FROM settings WHERE key IN ('catalogUpdate', 'catalogLastCheck')");
+  db.exec('VACUUM'); // so the removed text isn't left behind in the file
+}
+
 /** The overview for the free version: progress still covers everything, but only free items are offered. */
 export function previewSummary(s, tasks) {
   const free = tasks.filter(isFree);
   const open = free.filter((t) => ['todo', 'in_progress'].includes(t.status));
   return {
     ...s,
-    next: open.filter((t) => !t.blocked_by.length).slice(0, 5),
+    // A locked earlier step doesn't hold a free item back.
+    next: open.filter((t) => !t.blocked_by.some((b) => free.some((f) => f.id === b.id))).slice(0, 5),
     overdue: s.overdue.filter(isFree),
     flagged: s.flagged.filter(isFree),
     pendingSuggestions: 0,

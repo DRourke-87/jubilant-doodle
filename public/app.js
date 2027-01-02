@@ -280,7 +280,7 @@ function renderOverview() {
   ${s.overdue.length ? `<section class="card"><h2>Time to chase</h2><p class="muted small">You submitted these a while ago and haven't marked them confirmed.</p>
     <ul class="list">${s.overdue.map(taskItem).join('')}</ul></section>` : ''}
 
-  ${s.lockedCount ? `<section class="card row spread note"><span><strong>${s.freeLeft ? `${s.lockedCount} more items` : `“Do first” is finished. ${s.lockedCount} items to go`}</strong> in the full version, with links, letters and bank statement search.</span><button class="small primary" data-action="unlock">See what's included</button></section>` : ''}
+  ${s.lockedCount ? `<section class="card row spread note"><span><strong>${s.freeLeft ? `${s.lockedCount} more items` : `The free items are finished. ${s.lockedCount} to go`}</strong> in the full version, with links, letters and bank statement search.</span><button class="small primary" data-action="unlock">See what's included</button></section>` : ''}
 
   <section class="card">
     <div class="row spread"><h2>Do next</h2><a href="#checklist" class="small">Full checklist →</a></div>
@@ -486,7 +486,7 @@ function showUnlock() {
     ${p.unlocked ? '<div class="card"><p>You have the full version. Thank you!</p><button class="primary" data-action="close-drawer">Carry on</button></div>' : `
     <div class="card">
       <ul class="benefits">
-        <li><strong>The whole checklist</strong>: every item after “Do first”, with steps, links and documents needed</li>
+        <li><strong>The whole checklist</strong>: bank, employer, tax, insurance and everything else, with steps, links and documents needed</li>
         <li><strong>Letters and emails</strong> filled in with your details</li>
         <li><strong>Bank statement search</strong> to find accounts in your old name</li>
         <li><strong>The common list</strong>, your own items, and follow-up dates in your calendar</li>
@@ -495,7 +495,7 @@ function showUnlock() {
       ${p.pending ? '<div class="note small">Your purchase is waiting for approval or payment. The full version unlocks by itself when it goes through.</div>' : ''}
       <div id="unlock-err"></div>
       <div class="row"><button class="primary" data-action="buy">${p.price ? `Unlock for ${esc(p.price)}` : 'Unlock'}</button><button class="ghost" data-action="restore-purchase">Restore purchase</button><button class="ghost" data-action="redeem-code">Have a code?</button></div>
-      <p class="small muted">Bought it before, or on another phone with the same store account? Use Restore purchase. Your “Do first” items and backups stay free.</p>
+      <p class="small muted">Bought it before, or on another phone with the same store account? Use Restore purchase. Certificates, travel, passport, driving licence and backups stay free.</p>
     </div>`}`;
   $('#drawer').hidden = false;
 }

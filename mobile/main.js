@@ -10,7 +10,7 @@ import { activateCatalog, checkForUpdate, checkDue, catalogInfo } from '../src/c
 import { listSuggestions, acceptSuggestion, dismissSuggestion, restoreSuggestion } from '../src/discovery/suggest.js';
 import { extractTransactions, analyseTransactions } from '../src/discovery/bank.js';
 import { profile, templateLetter, calendarIcs } from '../src/automation.js';
-import { isFree, isPaidCall, preview, previewSummary, LOCKED_MESSAGE } from './plan.js';
+import { exportRows, isFree, isPaidCall, planFor, preview, previewSummary, stripLocked, LOCKED_MESSAGE } from './plan.js';
 
 const SQL = initSqlJs({ locateFile: () => 'sql-wasm.wasm' });
 const MIN_PW = 8;
@@ -68,8 +68,10 @@ function autoCatalogCheck() {
 function lockNow() { closeDb(); vault.lock(); }
 
 // ---------- the full version (one-off purchase) ----------
-// Checklists made before the app was sold have no 'plan' setting: they keep everything, for good.
-function noteEarlyAccess() { if (!getSetting('plan')) setSetting('plan', 'early'); }
+// Checklists from copies of the app that had no purchase have no 'plan' setting (see planFor).
+function noteEarlyAccess() {
+  if (!getSetting('plan')) setSetting('plan', planFor(db.prepare('SELECT MIN(created_at) AS at FROM users').get()?.at));
+}
 const purchase = {
   status() {
     const early = isOpen() && getSetting('plan') === 'early';
@@ -211,17 +213,22 @@ function saveFile(name, mime, text) {
   return 'Downloads';
 }
 
+async function strippedCopy() {
+  const copy = new (await SQL).Database(exportDb());
+  try { stripLocked(copy); return copy.export(); } finally { copy.close(); }
+}
+
 async function download(kind) {
   if (!user()) fail(401, 'Please sign in.');
   const stamp = new Date().toISOString().slice(0, 10);
   if (kind === 'csv') {
     const cols = ['title', 'org', 'category', 'priority', 'status', 'follow_up', 'submitted_at', 'completed_at', 'skip_reason', 'reference', 'notes', 'url'];
     const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-    return saveFile(`name-change-tracker-${stamp}.csv`, 'text/csv', [cols.join(','), ...(full() ? listTasks() : listTasks().map(preview)).map((t) => cols.map((c) => esc(t[c])).join(','))].join('\n'));
+    return saveFile(`name-change-tracker-${stamp}.csv`, 'text/csv', [cols.join(','), ...(full() ? listTasks() : exportRows(listTasks())).map((t) => cols.map((c) => esc(t[c])).join(','))].join('\n'));
   }
   if (kind === 'ics') needFull();
   if (kind === 'ics') return saveFile('name-change-follow-ups.ics', 'text/calendar', calendarIcs('Name Change Hub app'));
-  if (kind === 'backup') { await saving; return saveFile(`name-change-backup-${stamp}.nchub`, 'application/octet-stream', await vault.backupText()); }
+  if (kind === 'backup') { await saving; return saveFile(`name-change-backup-${stamp}.nchub`, 'application/octet-stream', await vault.backupText(full() ? null : await strippedCopy())); }
   fail(400, 'Unknown export');
 }
 
@@ -230,6 +237,7 @@ async function restore(text, password) {
   closeDb();
   openDb(await SQL, bytes);
   noteEarlyAccess();
+  activateCatalog(getSetting('country', 'UK')); // also puts back what a free version's backup leaves out
   await persist();
   biometric.disable(); // the backup may use a different password
 }
